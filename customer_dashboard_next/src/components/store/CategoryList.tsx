@@ -208,7 +208,7 @@ const CategoryList: React.FC<CategoryListProps> = ({ onCategoryClick, initialCat
                   </div>
 
                   {/* Bottom: Text area */}
-                  <div className="bg-white text-left px-5 pt-3.5 pb-3.5 flex flex-col justify-between flex-grow rounded-b-[32px] border-t border-slate-100">
+                  <div className="bg-white text-left px-5 pt-3.5 pb-3.5 flex flex-col justify-between flex-grow rounded-b-[32px]">
                     <h3 className="text-[16px] font-black text-[#0F2D30] tracking-tight leading-snug font-sans line-clamp-2">
                       {cat.title}
                     </h3>

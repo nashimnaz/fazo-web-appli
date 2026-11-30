@@ -195,8 +195,7 @@ const BestSellers: React.FC<BestSellersProps> = ({
                 transform-style: preserve-3d;
               }
               .bestseller-swiper .swiper-slide-active .glass-3d-card {
-                box-shadow: 0 16px 36px -10px rgba(0, 95, 99, 0.2), 0 8px 20px -6px rgba(0, 0, 0, 0.06), inset 0 2px 4px rgba(255, 255, 255, 0.95);
-                border-color: rgba(255, 255, 255, 0.95);
+                box-shadow: 0 16px 36px -10px rgba(0, 95, 99, 0.18), 0 8px 20px -6px rgba(0, 0, 0, 0.05);
               }
               .bestseller-swiper .swiper-slide-active .slide-details {
                 opacity: 1;
@@ -239,14 +238,14 @@ const BestSellers: React.FC<BestSellersProps> = ({
                   <SwiperSlide key={`${prod.id}-${idx}`}>
                     <div className="flex flex-col items-center cursor-pointer group max-w-[245px] mx-auto w-full" onClick={() => onProductClick?.(prod.id)}>
 
-                      {/* Glass 3D Image Panel */}
-                      <div className="glass-3d-card w-full aspect-square bg-gradient-to-b from-white/95 to-slate-50/80 backdrop-blur-md rounded-2xl overflow-hidden border border-white/90 shadow-[0_4px_16px_rgba(0,0,0,0.04),inset_0_2px_4px_rgba(255,255,255,0.9)] transition-all duration-500 group-hover:scale-[1.02] flex items-center justify-center relative p-3">
+                      {/* 3D Image Panel - Clean edge-to-edge artwork (0 border/padding) */}
+                      <div className="glass-3d-card w-full aspect-square bg-slate-100 rounded-2xl overflow-hidden shadow-[0_4px_16px_rgba(0,0,0,0.04)] transition-all duration-500 group-hover:scale-[1.02] flex items-center justify-center relative">
                         <Image
                           src={prod.image || '/images/nsk_handpiece_portrait.png'}
                           alt={prod.title}
                           fill
                           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 33vw, 25vw"
-                          className="object-contain p-2 transform transition-transform duration-500 group-hover:scale-[1.04]"
+                          className="object-cover transform transition-transform duration-500 group-hover:scale-[1.04]"
                         />
                       </div>
 
@@ -379,14 +378,14 @@ const BestSellers: React.FC<BestSellersProps> = ({
                 {displayProducts.map((prod, idx) => (
                   <SwiperSlide key={`mob-${prod.id}-${idx}`}>
                     <div className="flex flex-col items-center cursor-pointer group text-center max-w-[190px] mx-auto" onClick={() => onProductClick?.(prod.id)}>
-                      {/* Glass Image Panel */}
-                      <div className="w-full aspect-square max-h-[170px] bg-white/85 backdrop-blur-md rounded-xl overflow-hidden border border-white/90 shadow-[0_2px_10px_rgba(0,0,0,0.03)] transition-all duration-500 group-hover:shadow-[0_8px_20px_rgba(0,95,99,0.08)] flex items-center justify-center relative p-2">
+                      {/* Image Panel - Clean edge-to-edge artwork (0 border/padding) */}
+                      <div className="w-full aspect-square max-h-[170px] bg-slate-100 rounded-xl overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.03)] transition-all duration-500 group-hover:shadow-[0_8px_20px_rgba(0,95,99,0.08)] flex items-center justify-center relative">
                         <Image
                           src={prod.image || '/images/nsk_handpiece_portrait.png'}
                           alt={prod.title}
                           fill
                           sizes="(max-width: 768px) 50vw, 33vw"
-                          className="object-contain p-2 transform transition-transform duration-500 group-hover:scale-[1.03]"
+                          className="object-cover transform transition-transform duration-500 group-hover:scale-[1.03]"
                         />
                       </div>
 
