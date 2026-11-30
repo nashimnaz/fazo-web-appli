@@ -244,11 +244,10 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
           <button
             type="button"
             onClick={() => switchFitMode('fit-width')}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              fitMode === 'fit-width'
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${fitMode === 'fit-width'
                 ? 'bg-white text-[#005B63] shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
-            }`}
+              }`}
             title="Spans 100% of width (0 side borders). Margins only at top & bottom."
           >
             <Minimize2 className="w-3.5 h-3.5" />
@@ -257,11 +256,10 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
           <button
             type="button"
             onClick={() => switchFitMode('match-ratio')}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              fitMode === 'match-ratio'
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${fitMode === 'match-ratio'
                 ? 'bg-white text-[#005B63] shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
-            }`}
+              }`}
             title="Adapts frame to exact artwork aspect ratio. Zero margins anywhere."
           >
             <Layers className="w-3.5 h-3.5" />
@@ -270,11 +268,10 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
           <button
             type="button"
             onClick={() => switchFitMode('cover')}
-            className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              fitMode === 'cover'
+            className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${fitMode === 'cover'
                 ? 'bg-white text-[#005B63] shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
-            }`}
+              }`}
             title="Fills frame edge-to-edge"
           >
             <Maximize2 className="w-3.5 h-3.5" />
@@ -348,8 +345,8 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
               {fitMode === 'fit-width'
                 ? 'Fit Left & Right (0 Side Borders)'
                 : fitMode === 'match-ratio'
-                ? 'Exact Ratio (0 Margins)'
-                : 'Fill Frame'}
+                  ? 'Exact Ratio (0 Margins)'
+                  : 'Fill Frame'}
             </span>
           </div>
         </div>
@@ -398,9 +395,8 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
                   key={bg.hex}
                   type="button"
                   onClick={() => setCanvasBgColor(bg.hex)}
-                  className={`w-5 h-5 rounded-full border transition-all cursor-pointer flex items-center justify-center ${
-                    canvasBgColor === bg.hex ? 'ring-2 ring-[#005B63] scale-110' : 'border-slate-300'
-                  }`}
+                  className={`w-5 h-5 rounded-full border transition-all cursor-pointer flex items-center justify-center ${canvasBgColor === bg.hex ? 'ring-2 ring-[#005B63] scale-110' : 'border-slate-300'
+                    }`}
                   style={{ backgroundColor: bg.hex }}
                   title={`${bg.name} margin`}
                 >

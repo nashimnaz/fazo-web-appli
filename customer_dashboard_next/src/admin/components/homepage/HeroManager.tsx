@@ -282,8 +282,8 @@ const HeroManager: React.FC = () => {
           errorMsg = errData.includes('413')
             ? 'Image file size is too large for server.'
             : errData.includes('<')
-            ? `Server returned HTTP ${status || '500'}. Please try again.`
-            : errData;
+              ? `Server returned HTTP ${status || '500'}. Please try again.`
+              : errData;
         } else if (errData.error?.message) {
           errorMsg = errData.error.message;
           if (Array.isArray(errData.error.details) && errData.error.details.length > 0) {

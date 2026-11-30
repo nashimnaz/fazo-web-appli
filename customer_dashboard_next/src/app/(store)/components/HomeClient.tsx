@@ -152,6 +152,7 @@ export default function HomeClient({
     <>
       <Hero initialSlides={safeSlides} initialPromoBanner={initialPromoBanner} />
       <CategoryList onCategoryClick={handleCategoryClick} initialCategories={mappedCategories} />
+      <WhyChooseBanner />
       <DailyOffersSection initialOffers={safeDailyOffers} />
       <BestSellers
         onProductClick={handleProductClick}
@@ -164,7 +165,6 @@ export default function HomeClient({
       />
       <FeaturedCollection initialCollections={safeCollections} />
       <BrandLogos />
-      <WhyChooseBanner />
       <FeaturedCombos
         onComboClick={handleComboClick}
         setCurrentView={handleViewChange}
