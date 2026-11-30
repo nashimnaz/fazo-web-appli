@@ -188,7 +188,7 @@ const CategoryList: React.FC<CategoryListProps> = ({ onCategoryClick, initialCat
           >
             {displayCategories.map((cat, idx) => (
               <SwiperSlide key={`${cat.id}-${idx}`} style={{ width: 'auto' }}>
-                <div onClick={() => handleCategoryClick(cat.id)} className="w-[280px] bg-white border border-slate-200/80 rounded-[32px] shadow-[0_4px_16px_rgba(0,0,0,0.03)] flex flex-col h-[390px] cursor-pointer relative overflow-hidden group">
+                <div onClick={() => handleCategoryClick(cat.id)} className="w-[280px] bg-white border border-slate-200/80 rounded-[32px] shadow-[0_4px_16px_rgba(0,0,0,0.03)] flex flex-col h-[325px] cursor-pointer relative overflow-hidden group">
                   {/* Top: Image Area */}
                   <div className="w-full h-[230px] bg-slate-50 flex items-center justify-center overflow-hidden relative">
                     <Image
@@ -208,11 +208,11 @@ const CategoryList: React.FC<CategoryListProps> = ({ onCategoryClick, initialCat
                   </div>
 
                   {/* Bottom: Text area */}
-                  <div className="bg-white text-left px-6 pt-5 pb-5 flex flex-col justify-between flex-grow rounded-b-[32px] border-t border-slate-100">
-                    <h3 className="text-[17px] font-black text-[#0F2D30] tracking-tight leading-snug font-sans line-clamp-2">
+                  <div className="bg-white text-left px-5 pt-3.5 pb-3.5 flex flex-col justify-between flex-grow rounded-b-[32px] border-t border-slate-100">
+                    <h3 className="text-[16px] font-black text-[#0F2D30] tracking-tight leading-snug font-sans line-clamp-2">
                       {cat.title}
                     </h3>
-                    <div className="mt-2 flex items-center gap-1.5 text-sm font-bold text-[#007C82] group-hover:text-[#004e56] transition-colors">
+                    <div className="mt-1 flex items-center gap-1.5 text-sm font-bold text-[#007C82] group-hover:text-[#004e56] transition-colors">
                       <span>Shop Now</span>
                       <span className="transition-transform duration-300 group-hover:translate-x-1">→</span>
                     </div>
@@ -269,9 +269,9 @@ const CategoryList: React.FC<CategoryListProps> = ({ onCategoryClick, initialCat
           >
             {displayCategories.map((cat, idx) => (
               <SwiperSlide key={`${cat.id}-mob-${idx}`}>
-                <div onClick={() => handleCategoryClick(cat.id)} className="w-full bg-gradient-to-br from-white/45 via-[#F2FAF9]/30 to-white/40 backdrop-blur-xl border border-[#006670]/20 rounded-[20px] shadow-[0_4px_16px_rgba(0, 43, 46,0.02)] flex flex-col h-[224px] cursor-pointer relative overflow-hidden group">
+                <div onClick={() => handleCategoryClick(cat.id)} className="w-full bg-gradient-to-br from-white/45 via-[#F2FAF9]/30 to-white/40 backdrop-blur-xl border border-[#006670]/20 rounded-[20px] shadow-[0_4px_16px_rgba(0, 43, 46,0.02)] flex flex-col h-[200px] cursor-pointer relative overflow-hidden group">
                   {/* Top: Image Area */}
-                  <div className="w-full h-[130px] bg-[#F5FBFB]/20 bg-[radial-gradient(circle_at_center,rgba(16,185,129,0.11)_0%,transparent_65%)] flex items-center justify-center overflow-hidden relative">
+                  <div className="w-full h-[125px] bg-[#F5FBFB]/20 bg-[radial-gradient(circle_at_center,rgba(16,185,129,0.11)_0%,transparent_65%)] flex items-center justify-center overflow-hidden relative">
                     <img
                       src={cat.image || '/images/category_materials.png'}
                       alt={cat.title}
@@ -284,11 +284,11 @@ const CategoryList: React.FC<CategoryListProps> = ({ onCategoryClick, initialCat
                   </div>
 
                   {/* Bottom: Text area */}
-                  <div className="bg-white/60 text-left px-3.5 pt-4 pb-3 flex flex-col justify-between flex-grow rounded-b-[20px] border-t border-[#006670]/10">
-                    <h3 className="text-[13px] font-black text-[#0F2D30] tracking-tight leading-tight font-display line-clamp-2">
+                  <div className="bg-white/60 text-left px-3 pt-2.5 pb-2.5 flex flex-col justify-between flex-grow rounded-b-[20px] border-t border-[#006670]/10">
+                    <h3 className="text-[12.5px] font-black text-[#0F2D30] tracking-tight leading-tight font-display line-clamp-2">
                       {cat.title}
                     </h3>
-                    <div className="mt-1 flex items-center gap-1 text-[10px] font-bold text-[#007C82]">
+                    <div className="mt-0.5 flex items-center gap-1 text-[10px] font-bold text-[#007C82]">
                       <span>Shop Now</span>
                       <span>→</span>
                     </div>
