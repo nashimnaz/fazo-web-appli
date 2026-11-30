@@ -120,7 +120,7 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner }) => {
   );
 
   return (
-    <div className="relative w-full bg-transparent pt-[104px] lg:pt-[132px] px-3 sm:px-6 lg:px-8 pb-1">
+    <div className="relative w-full bg-transparent pt-[112px] sm:pt-[118px] lg:pt-[148px] px-3 sm:px-6 lg:px-8 pb-1">
       <div className="max-w-[1320px] mx-auto w-full overflow-hidden rounded-2xl md:rounded-[20px] shadow-xs md:shadow-[0_4px_24px_rgba(0,0,0,0.06)] border border-[#E2E8F0] bg-white">
         {/* Optional Top Announcement / Promo Header Strip */}
         {promoBanner && promoBanner.is_active && (
