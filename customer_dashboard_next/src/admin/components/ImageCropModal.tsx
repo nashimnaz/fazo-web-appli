@@ -218,7 +218,7 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
     ctx.drawImage(imageRef.current, drawX, drawY, drawW, drawH);
     ctx.restore();
 
-    // Export blob
+    // Export blob with high quality 0.85 (clean crisp detail while preventing oversized payloads)
     canvas.toBlob(
       (blob) => {
         if (blob) {
@@ -226,7 +226,7 @@ const ImageCropModal: React.FC<ImageCropModalProps> = ({
         }
       },
       'image/jpeg',
-      0.95
+      0.85
     );
   };
 

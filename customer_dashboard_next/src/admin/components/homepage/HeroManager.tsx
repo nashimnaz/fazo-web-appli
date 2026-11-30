@@ -7,7 +7,7 @@ import { getAbsoluteImageUrl } from '@/lib/api';
 import LoadingOverlay from '../LoadingOverlay';
 import ConfirmDialog from '../ConfirmDialog';
 import EmptyState from '../EmptyState';
-import ImageUploader from '../ImageUploader';
+import ImageUploader, { optimizeImageForUpload } from '../ImageUploader';
 import { UniversalBannerEditorModal } from '../banner-editor/UniversalBannerEditorModal';
 import type { UniversalBannerLayout } from '../banner-editor/types';
 
@@ -123,8 +123,8 @@ const HeroManager: React.FC = () => {
         const slidesList = Array.isArray(heroRes.data)
           ? heroRes.data
           : Array.isArray((heroRes.data as any)?.results)
-          ? (heroRes.data as any).results
-          : [];
+            ? (heroRes.data as any).results
+            : [];
         setSlides(slidesList);
       } else {
         setSlides([]);
@@ -237,13 +237,15 @@ const HeroManager: React.FC = () => {
       fd.append('cta_link', form.cta_link);
       fd.append('is_active', String(form.is_active));
       if (form.desktop_image instanceof File) {
-        fd.append('desktop_image', form.desktop_image);
+        const safeDesk = await optimizeImageForUpload(form.desktop_image);
+        fd.append('desktop_image', safeDesk);
       } else if (desktopImageCleared) {
         fd.append('desktop_image', '__clear__'); // Explicitly clear image
       }
 
       if (form.mobile_image instanceof File) {
-        fd.append('mobile_image', form.mobile_image);
+        const safeMob = await optimizeImageForUpload(form.mobile_image);
+        fd.append('mobile_image', safeMob);
       } else if (mobileImageCleared) {
         fd.append('mobile_image', '__clear__'); // Explicitly clear image
       }
@@ -262,11 +264,34 @@ const HeroManager: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Slide save error:', err);
+      const status = err?.response?.status;
+      if (status === 401 || status === 403) {
+        showToast({ variant: 'error', title: 'Session Expired', message: 'Admin session expired. Please log in again.' });
+        setTimeout(() => { window.location.href = '/admin/login'; }, 1500);
+        return;
+      }
+      if (status === 413 || (typeof err?.response?.data === 'string' && err.response.data.includes('413'))) {
+        showToast({ variant: 'error', title: 'Save failed', message: 'Image file size is too large for server.' });
+        return;
+      }
+
       const errData = err?.response?.data;
-      let errorMsg = 'Please try again.';
+      let errorMsg = 'Save failed';
       if (errData) {
         if (typeof errData === 'string') {
-          errorMsg = errData.includes('413') ? 'Image file size is too large for server.' : errData;
+          errorMsg = errData.includes('413')
+            ? 'Image file size is too large for server.'
+            : errData.includes('<')
+            ? `Server returned HTTP ${status || '500'}. Please try again.`
+            : errData;
+        } else if (errData.error?.message) {
+          errorMsg = errData.error.message;
+          if (Array.isArray(errData.error.details) && errData.error.details.length > 0) {
+            const firstDetail = errData.error.details[0];
+            const issue = firstDetail?.issue || firstDetail?.message || '';
+            const field = firstDetail?.field || '';
+            errorMsg = field ? `${field}: ${issue}` : (issue || errorMsg);
+          }
         } else if (errData.message && errData.message !== 'An error occurred.') {
           errorMsg = errData.message;
         } else if (errData.detail) {
@@ -281,6 +306,9 @@ const HeroManager: React.FC = () => {
         }
       } else if (err?.message) {
         errorMsg = err.message;
+      }
+      if (errorMsg === 'Save failed') {
+        errorMsg = status ? `Server returned HTTP ${status}` : 'Unable to save slide. Please check your inputs and try again.';
       }
       showToast({ variant: 'error', title: 'Save failed', message: errorMsg });
     } finally {
@@ -319,14 +347,35 @@ const HeroManager: React.FC = () => {
               <Megaphone className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-800">Top Announcement / Promo Strip</h2>
-              <p className="text-xs text-slate-500">The highlighted promotional banner displayed right above the hero carousel on the storefront.</p>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-slate-800">Top Announcement Header Strip</h2>
+                <span className="text-[11px] font-bold text-slate-600 bg-slate-200/70 px-2 py-0.5 rounded-md border border-slate-300">
+                  Optional
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">Optional announcement banner displayed directly above the hero carousel. Uncheck to hide it and show only the clean hero carousel.</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            {/* Quick Toggle */}
+            <label className="flex items-center gap-2.5 cursor-pointer bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs hover:border-[#006670]/40 transition-all select-none">
+              <input
+                type="checkbox"
+                checked={promoForm.is_active}
+                onChange={(e) => {
+                  setPromoSaved(false);
+                  setPromoForm(prev => ({ ...prev, is_active: e.target.checked }));
+                }}
+                className="w-4 h-4 text-[#006670] rounded border-slate-300 focus:ring-[#006670] cursor-pointer"
+              />
+              <span className="text-xs font-bold text-slate-700">
+                {promoForm.is_active ? 'Header Enabled' : 'Header Disabled'}
+              </span>
+            </label>
+
             <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${promoForm.is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${promoForm.is_active ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-              {promoForm.is_active ? 'Live on Storefront' : 'Hidden'}
+              {promoForm.is_active ? 'Live on Storefront' : 'Hidden (Clean Hero)'}
             </span>
           </div>
         </div>
@@ -363,17 +412,29 @@ const HeroManager: React.FC = () => {
                 className="text-[10px] md:text-[11px] font-bold tracking-widest uppercase mb-0.5 font-sans"
                 style={{ color: promoForm.tagline_color || DEFAULT_BANNER_COLORS.tagline_color }}
               >
-                {promoForm.title || '(Enter tagline above)'}
+                {promoForm.title || '(Optional tagline: leave blank for none)'}
               </span>
               <span
                 className="text-[12px] md:text-[14px] font-extrabold tracking-wide uppercase font-sans"
                 style={{ color: promoForm.text_color || DEFAULT_BANNER_COLORS.text_color }}
               >
-                {promoForm.subtitle || '(Enter main promotion text)'}
+                {promoForm.subtitle || '(Optional offer message: leave blank for none)'}
               </span>
             </div>
             {!promoForm.is_active && (
-              <p className="text-[11px] text-amber-600 italic">Notice: Banner is currently set to hidden and will not be displayed to customers.</p>
+              <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl flex items-center justify-between text-xs text-amber-800">
+                <div className="flex items-center gap-2">
+                  <EyeOff className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span><strong>Top Header Strip is Optional & Currently Hidden.</strong> The storefront will display only the clean hero carousel without this top strip.</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPromoForm(prev => ({ ...prev, is_active: true }))}
+                  className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-[11px] transition-colors shrink-0 cursor-pointer"
+                >
+                  Enable Header
+                </button>
+              </div>
             )}
           </div>
 
@@ -382,7 +443,7 @@ const HeroManager: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Top Tagline / Accent Text
+                  Top Tagline / Accent Text (Optional)
                 </label>
                 <input
                   type="text"
@@ -391,7 +452,7 @@ const HeroManager: React.FC = () => {
                     setPromoSaved(false);
                     setPromoForm(prev => ({ ...prev, title: e.target.value }));
                   }}
-                  placeholder="e.g. FAAZO SUPER DEALS ARE LIVE:"
+                  placeholder="e.g. FAAZO SUPER DEALS ARE LIVE: (or leave empty)"
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#006670]/30 focus:border-[#006670] transition-all"
                 />
                 <span className="text-[11px] text-slate-400 mt-1 block">Displayed in small capital letters above the main offer.</span>
@@ -399,7 +460,7 @@ const HeroManager: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Main Offer / Subtitle
+                  Main Offer / Subtitle (Optional)
                 </label>
                 <input
                   type="text"
@@ -408,7 +469,7 @@ const HeroManager: React.FC = () => {
                     setPromoSaved(false);
                     setPromoForm(prev => ({ ...prev, subtitle: e.target.value }));
                   }}
-                  placeholder="e.g. UP TO 50% OFF + EXTRA 10% OFF ON PREMIUM DENTAL BRANDS"
+                  placeholder="e.g. UP TO 50% OFF (or leave empty)"
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#006670]/30 focus:border-[#006670] transition-all font-medium"
                 />
                 <span className="text-[11px] text-slate-400 mt-1 block">Main promotional message in bold capital letters.</span>
@@ -581,8 +642,8 @@ const HeroManager: React.FC = () => {
                   type="submit"
                   disabled={savingPromo}
                   className={`flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl transition-all shadow-sm disabled:opacity-50 ${promoSaved
-                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-400/30'
-                      : 'bg-[#006670] hover:bg-[#004e56] text-white'
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-400/30'
+                    : 'bg-[#006670] hover:bg-[#004e56] text-white'
                     }`}
                 >
                   {savingPromo ? (
@@ -646,12 +707,12 @@ const HeroManager: React.FC = () => {
                 <GripVertical className="w-4 h-4 text-slate-300 flex-shrink-0" />
 
                 {/* Desktop preview */}
-                <div className="w-20 h-12 bg-slate-100 rounded-lg overflow-hidden flex-shrink-0 flex items-center justify-center p-0.5">
+                <div className="w-24 h-[30px] bg-slate-100 rounded-md overflow-hidden flex-shrink-0 flex items-center justify-center border border-slate-200">
                   {slide.desktop_image_url || (slide as any).desktop_image ? (
-                    <img src={getAbsoluteImageUrl(slide.desktop_image_url || (slide as any).desktop_image)} alt={slide.heading} className="w-full h-full object-contain" />
+                    <img src={getAbsoluteImageUrl(slide.desktop_image_url || (slide as any).desktop_image)} alt={slide.heading} className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
-                      <Monitor className="w-5 h-5 text-slate-400" />
+                      <Monitor className="w-4 h-4 text-slate-400" />
                     </div>
                   )}
                 </div>
@@ -720,22 +781,20 @@ const HeroManager: React.FC = () => {
               <div className="grid grid-cols-2 gap-4">
                 {/* Desktop Image */}
                 <ImageUploader
-                  label="Desktop Image"
-                  aspectRatio={16 / 9}
+                  label="Desktop Image (3.15:1)"
+                  aspectRatio={3.15 / 1}
                   currentUrl={form.desktop_image instanceof File ? URL.createObjectURL(form.desktop_image) : (form.desktop_image ? getAbsoluteImageUrl(form.desktop_image) : null)}
                   onUpload={(file) => { setForm(f => ({ ...f, desktop_image: file })); setDesktopImageCleared(false); }}
                   onRemove={() => { setForm(f => ({ ...f, desktop_image: null })); setDesktopImageCleared(true); }}
-                  disableCrop={true}
                 />
 
                 {/* Mobile Image */}
                 <ImageUploader
-                  label="Mobile Image"
-                  aspectRatio={3 / 4}
+                  label="Mobile Image (2.2:1)"
+                  aspectRatio={2.2 / 1}
                   currentUrl={form.mobile_image instanceof File ? URL.createObjectURL(form.mobile_image) : (form.mobile_image ? getAbsoluteImageUrl(form.mobile_image) : null)}
                   onUpload={(file) => { setForm(f => ({ ...f, mobile_image: file })); setMobileImageCleared(false); }}
                   onRemove={() => { setForm(f => ({ ...f, mobile_image: null })); setMobileImageCleared(true); }}
-                  disableCrop={true}
                 />
               </div>
 

@@ -665,7 +665,9 @@ CELERY_BEAT_SCHEDULE = {
 # ============================================================
 IMAGE_OPTIMIZER_ENABLED = env.bool("IMAGE_OPTIMIZER_ENABLED", default=True)
 IMAGE_OPTIMIZER_WEBP_QUALITY = env.int("IMAGE_OPTIMIZER_WEBP_QUALITY", default=82)
-IMAGE_OPTIMIZER_MAX_DIMENSION = env.int("IMAGE_OPTIMIZER_MAX_DIMENSION", default=2000)
+IMAGE_OPTIMIZER_MAX_DIMENSION = env.int("IMAGE_OPTIMIZER_MAX_DIMENSION", default=2400)
+DATA_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024   # 50MB upload limit
+FILE_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024   # 50MB upload limit
 # ============================================================
 # Google Analytics 4 Configuration
 # ============================================================

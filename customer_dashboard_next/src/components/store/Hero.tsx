@@ -37,23 +37,15 @@ interface PromoBannerData {
 
 interface HeroProps {
   initialSlides?: SlideData[];
+  initialPromoBanner?: PromoBannerData | null;
 }
 
-const Hero: React.FC<HeroProps> = ({ initialSlides }) => {
+const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner }) => {
   const [slides, setSlides] = useState<SlideData[]>(initialSlides || []);
-  const [promoBanner, setPromoBanner] = useState<PromoBannerData>({
-    title: 'FAAZO SUPER DEALS ARE LIVE:',
-    subtitle: 'UP TO 50% OFF + EXTRA 10% OFF ON PREMIUM DENTAL BRANDS',
-    link_url: '',
-    is_active: true,
-    bg_color: '#005F63',
-    tagline_color: '#BFE8E8',
-    text_color: '#FFFFFF',
-    border_color: '#005F63',
-  });
+  const [promoBanner, setPromoBanner] = useState<PromoBannerData | null>(initialPromoBanner || null);
 
   useEffect(() => {
-    // Fetch promo banner
+    // Fetch promo banner from API
     api.get('homepage/promo-banner/')
       .then(res => {
         const data = res.data?.data ?? res.data;
@@ -62,11 +54,12 @@ const Hero: React.FC<HeroProps> = ({ initialSlides }) => {
             title: data.title || '',
             subtitle: data.subtitle || '',
             link_url: data.link_url || '',
-            is_active: data.is_active !== undefined ? Boolean(data.is_active) : true,
+            is_active: Boolean(data.is_active),
             bg_color: data.bg_color || '#005F63',
             tagline_color: data.tagline_color || '#BFE8E8',
             text_color: data.text_color || '#FFFFFF',
             border_color: data.border_color || '#005F63',
+            visual_layout: data.visual_layout,
           });
         }
       })
@@ -127,13 +120,13 @@ const Hero: React.FC<HeroProps> = ({ initialSlides }) => {
   );
 
   return (
-    <div className="relative w-full bg-transparent pt-[108px] lg:pt-[144px] px-0 md:px-8">
-      <div className="max-w-[1440px] mx-auto w-full overflow-hidden rounded-none md:rounded-[24px] shadow-none md:shadow-[0_8px_30px_rgba(0,95,99,0.04)] border-b md:border border-[#E2E8F0] bg-white">
-        {/* Promo Banner */}
-        {promoBanner.is_active && (
+    <div className="relative w-full bg-transparent pt-[104px] lg:pt-[132px] px-3 sm:px-6 lg:px-8 pb-1">
+      <div className="max-w-[1320px] mx-auto w-full overflow-hidden rounded-2xl md:rounded-[20px] shadow-xs md:shadow-[0_4px_24px_rgba(0,0,0,0.06)] border border-[#E2E8F0] bg-white">
+        {/* Optional Top Announcement / Promo Header Strip */}
+        {promoBanner && promoBanner.is_active && (
           promoBanner.visual_layout?.enabled && promoBanner.visual_layout?.elements?.length > 0 ? (
             <UniversalBannerRenderer layout={promoBanner.visual_layout} />
-          ) : (promoBanner.title || promoBanner.subtitle) ? (
+          ) : (promoBanner.title?.trim() || promoBanner.subtitle?.trim()) ? (
             promoBanner.link_url ? (
               <a
                 href={promoBanner.link_url}
@@ -177,28 +170,32 @@ const Hero: React.FC<HeroProps> = ({ initialSlides }) => {
           className="w-full relative"
         >
           {displaySlides.map((slide, idx) => {
-            // Keep design layout, classes, overlays exactly as original
             const isSecondSlide = idx === 1;
             return (
               <SwiperSlide key={slide.id}>
                 {slide.visual_layout?.enabled && slide.visual_layout?.elements?.length > 0 ? (
-                  <UniversalBannerRenderer layout={slide.visual_layout} priority={idx === 0} />
+                  <UniversalBannerRenderer
+                    layout={slide.visual_layout}
+                    priority={idx === 0}
+                    aspectRatio="3.15/1"
+                    className="max-h-[420px]"
+                  />
                 ) : (
                   <PreservedBannerImage
                     src={slide.desktop_image_url || '/images/hero_ecommerce.png'}
                     mobileSrc={slide.mobile_image_url}
                     alt={slide.heading || 'FAAZO Hero Slide'}
-                    aspectRatioFallback="2048/762"
+                    aspectRatio="responsive"
                     priority={idx === 0}
-                    objectFit="contain"
-                    containerClassName="w-full bg-[#005F63]"
+                    objectFit="cover"
+                    containerClassName="w-full aspect-[2.2/1] sm:aspect-[2.7/1] md:aspect-[2.95/1] lg:aspect-[3.15/1] max-h-[420px] bg-slate-50"
                   >
                     {/* Responsive Content Overlay (Mobile, Tablet & Desktop) - Rendered only when content exists */}
                     {(slide.heading || slide.subheading || slide.cta_text) && (
-                      <div className="absolute inset-0 z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 md:px-14 lg:px-20 flex flex-col justify-between pt-6 pb-12 sm:pt-8 sm:pb-12 md:pt-10 md:pb-10 lg:pt-12 lg:pb-12 pointer-events-none">
-                        <div className="text-left select-none pointer-events-auto max-w-[320px] sm:max-w-[440px] md:max-w-[540px] lg:max-w-[640px]">
+                      <div className="absolute inset-0 z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 md:px-12 lg:px-16 flex flex-col justify-between pt-5 pb-8 sm:pt-6 sm:pb-9 md:pt-8 md:pb-8 lg:pt-9 lg:pb-9 pointer-events-none">
+                        <div className="text-left select-none pointer-events-auto max-w-[280px] sm:max-w-[380px] md:max-w-[480px] lg:max-w-[560px]">
                           {slide.heading && slide.heading.trim().length > 0 && (
-                            <h1 className="text-[24px] sm:text-[34px] md:text-[42px] xl:text-[52px] 2xl:text-[60px] font-black text-slate-800 tracking-tight leading-[1.1] md:leading-[1.08] mb-2 md:mb-3 flex flex-col font-display text-left">
+                            <h1 className="text-[20px] sm:text-[26px] md:text-[32px] lg:text-[36px] font-black text-slate-800 tracking-tight leading-[1.12] mb-1.5 md:mb-2 flex flex-col font-display text-left">
                               {isSecondSlide ? (
                                 <>
                                   <span>{slide.heading.split(' engineered ')[0] || slide.heading}</span>
@@ -224,20 +221,20 @@ const Hero: React.FC<HeroProps> = ({ initialSlides }) => {
                           )}
 
                           {slide.subheading && (
-                            <p className="text-[13px] sm:text-[14px] md:text-sm text-slate-600 font-medium mb-3 md:mb-4 line-clamp-2 max-w-xs md:max-w-md">
+                            <p className="text-[12px] sm:text-[13px] md:text-sm text-slate-600 font-medium mb-2.5 md:mb-3 line-clamp-2 max-w-xs md:max-w-md">
                               {slide.subheading}
                             </p>
                           )}
                         </div>
 
                         {slide.cta_text && (
-                          <div className="flex justify-start pointer-events-auto mt-auto pb-2 sm:pb-0">
+                          <div className="flex justify-start pointer-events-auto mt-auto pb-1 sm:pb-0">
                             <a
                               href={slide.cta_link || '#products'}
-                              className="group inline-flex items-center gap-2 sm:gap-2.5 px-4 py-2 sm:px-6 sm:py-2.5 rounded-full bg-white/95 hover:bg-[#005F63] text-[#005F63] hover:text-white text-[12px] sm:text-sm font-extrabold shadow-[0_6px_20px_rgba(0,0,0,0.14)] hover:shadow-[0_8px_25px_rgba(0,95,99,0.3)] backdrop-blur-md border border-white/80 transition-all duration-300 cursor-pointer tracking-wide active:scale-95"
+                              className="group inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-5 sm:py-2 rounded-full bg-white/95 hover:bg-[#005F63] text-[#005F63] hover:text-white text-[11px] sm:text-xs md:text-sm font-extrabold shadow-[0_4px_16px_rgba(0,0,0,0.12)] hover:shadow-[0_6px_20px_rgba(0,95,99,0.3)] backdrop-blur-md border border-white/80 transition-all duration-300 cursor-pointer tracking-wide active:scale-95"
                             >
                               <span>{slide.cta_text}</span>
-                              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 transition-transform group-hover:translate-x-1" />
+                              <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
                             </a>
                           </div>
                         )}
@@ -249,28 +246,25 @@ const Hero: React.FC<HeroProps> = ({ initialSlides }) => {
             );
           })}
 
-          {/* Circular Slider Navigation Controls */}
+          {/* Circular Slider Navigation Controls - Dentalkart Style */}
           <button
-            className="hero-swiper-prev absolute left-3 md:left-8 top-1/2 -translate-y-1/2 z-20 w-8 h-8 md:w-11 md:h-11 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-[#005F63] hover:text-white transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer transition-opacity duration-300"
+            className="hero-swiper-prev absolute left-2 sm:left-3 md:left-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 md:w-9 md:h-9 rounded-full border border-slate-200/80 bg-white/95 backdrop-blur-xs flex items-center justify-center text-slate-700 hover:bg-[#005F63] hover:text-white hover:border-[#005F63] transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer"
             aria-label="Previous slide"
           >
-            <ChevronLeft className="w-4 h-4 md:w-5 md:h-5 stroke-[2]" />
+            <ChevronLeft className="w-4 h-4 md:w-4.5 md:h-4.5 stroke-[2.2]" />
           </button>
           <button
-            className="hero-swiper-next absolute right-3 md:right-8 top-1/2 -translate-y-1/2 z-20 w-8 h-8 md:w-11 md:h-11 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-[#005F63] hover:text-white transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer transition-opacity duration-300"
+            className="hero-swiper-next absolute right-2 sm:right-3 md:right-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 md:w-9 md:h-9 rounded-full border border-slate-200/80 bg-white/95 backdrop-blur-xs flex items-center justify-center text-slate-700 hover:bg-[#005F63] hover:text-white hover:border-[#005F63] transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer"
             aria-label="Next slide"
           >
-            <ChevronRight className="w-4 h-4 md:w-5 md:h-5 stroke-[2]" />
+            <ChevronRight className="w-4 h-4 md:w-4.5 md:h-4.5 stroke-[2.2]" />
           </button>
         </Swiper>
 
-
         {/* Pagination bullets */}
-        <div className="relative md:absolute md:bottom-3 left-0 right-0 z-20 flex justify-center py-3.5 md:py-0 bg-white md:bg-transparent border-b md:border-b-0 border-slate-100">
-          <div className="hero-swiper-pagination flex justify-center items-center gap-1.5" />
+        <div className="absolute bottom-2.5 left-0 right-0 z-20 flex justify-center pointer-events-none">
+          <div className="hero-swiper-pagination flex justify-center items-center gap-1.5 pointer-events-auto" />
         </div>
-
-
       </div>
     </div>
   );

@@ -22,6 +22,7 @@ import DailyOffersSection from '@/components/store/daily-offers/DailyOffersSecti
 
 interface HomeClientProps {
   initialSlides: any[];
+  initialPromoBanner?: any;
   initialCategories: any[];
   initialBestSellers: any[];
   initialRecommended: any[];
@@ -34,6 +35,7 @@ interface HomeClientProps {
 
 export default function HomeClient({
   initialSlides,
+  initialPromoBanner,
   initialCategories,
   initialBestSellers,
   initialRecommended,
@@ -148,7 +150,7 @@ export default function HomeClient({
 
   return (
     <>
-      <Hero initialSlides={safeSlides} />
+      <Hero initialSlides={safeSlides} initialPromoBanner={initialPromoBanner} />
       <CategoryList onCategoryClick={handleCategoryClick} initialCategories={mappedCategories} />
       <DailyOffersSection initialOffers={safeDailyOffers} />
       <BestSellers

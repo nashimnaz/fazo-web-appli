@@ -12,7 +12,7 @@ import type { FeaturedCollection, FeaturedCollectionItem } from '../../types/adm
 import LoadingOverlay from '../LoadingOverlay';
 import ConfirmDialog from '../ConfirmDialog';
 import EmptyState from '../EmptyState';
-import ImageUploader from '../ImageUploader';
+import ImageUploader, { optimizeImageForUpload } from '../ImageUploader';
 
 interface BannerFormState {
   title: string;
@@ -320,14 +320,16 @@ const FeaturedCollectionsManager: React.FC = () => {
 
       // Desktop image
       if (form.image instanceof File) {
-        fd.append('image', form.image);
+        const safeImage = await optimizeImageForUpload(form.image);
+        fd.append('image', safeImage);
       } else if (imageCleared) {
         fd.append('image', '__clear__');
       }
 
       // Mobile image
       if (form.mobile_image instanceof File) {
-        fd.append('mobile_image', form.mobile_image);
+        const safeMobile = await optimizeImageForUpload(form.mobile_image);
+        fd.append('mobile_image', safeMobile);
       } else if (mobileImageCleared) {
         fd.append('mobile_image', '__clear__');
       }
@@ -360,10 +362,20 @@ const FeaturedCollectionsManager: React.FC = () => {
         setTimeout(() => { window.location.href = '/admin/login'; }, 1500);
         return;
       }
+      if (status === 413 || (typeof err?.response?.data === 'string' && err.response.data.includes('413'))) {
+        showToast({ variant: 'error', title: 'Save failed', message: 'Image file size is too large for server.' });
+        return;
+      }
 
       const responseData = err?.response?.data;
       if (responseData) {
-        if (responseData.error?.message) {
+        if (typeof responseData === 'string') {
+          errorMsg = responseData.includes('413')
+            ? 'Image file size is too large for server.'
+            : responseData.includes('<')
+            ? `Server returned HTTP ${status || '500'}. Please try again.`
+            : responseData;
+        } else if (responseData.error?.message) {
           errorMsg = responseData.error.message;
           if (Array.isArray(responseData.error.details) && responseData.error.details.length > 0) {
             const firstDetail = responseData.error.details[0];
@@ -383,6 +395,9 @@ const FeaturedCollectionsManager: React.FC = () => {
         }
       } else if (err?.message) {
         errorMsg = err.message;
+      }
+      if (errorMsg === 'Save failed') {
+        errorMsg = status ? `Server returned HTTP ${status}` : 'Unable to save banner. Please check your inputs and try again.';
       }
       showToast({ variant: 'error', title: 'Save failed', message: errorMsg });
     } finally {
@@ -1657,8 +1672,27 @@ const FeaturedCollectionsManager: React.FC = () => {
                       className="w-full relative overflow-hidden select-none"
                       style={{ backgroundColor: form.bg_color || '#E8F5F4' }}
                     >
+                      {/* PURE ARTWORK BANNER (NO TEXT) */}
+                      {!form.title?.trim() && !form.badge_text?.trim() && !form.description?.trim() && !form.cta_text?.trim() && (
+                        <div className="w-full relative flex items-center justify-center overflow-hidden">
+                          {desktopImgUrl ? (
+                            <img
+                              src={previewDevice === 'mobile' ? mobileImgUrl || desktopImgUrl : desktopImgUrl}
+                              alt="Preview"
+                              className="w-full h-auto object-contain object-center block"
+                              style={{ width: '100%', minWidth: '100%', maxWidth: '100%', display: 'block' }}
+                            />
+                          ) : (
+                            <div className="w-full h-64 bg-slate-200 flex flex-col items-center justify-center text-slate-400">
+                              <ImageIcon className="w-10 h-10 mb-2 opacity-50" />
+                              <span className="text-xs font-semibold">Upload Banner Image</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                       {/* SPLIT LAYOUT PREVIEW */}
-                      {form.banner_layout === 'split' && (
+                      {Boolean(form.title?.trim() || form.badge_text?.trim() || form.description?.trim() || form.cta_text?.trim()) && form.banner_layout === 'split' && (
                         <div
                           className={`w-full ${previewDevice === 'desktop'
                             ? 'grid grid-cols-12 min-h-[440px] items-stretch'
@@ -1776,7 +1810,7 @@ const FeaturedCollectionsManager: React.FC = () => {
                       )}
 
                       {/* BACKGROUND IMAGE LAYOUT PREVIEW */}
-                      {form.banner_layout === 'background' && (
+                      {Boolean(form.title?.trim() || form.badge_text?.trim() || form.description?.trim() || form.cta_text?.trim()) && form.banner_layout === 'background' && (
                         <div className="w-full min-h-[440px] relative flex flex-col justify-center overflow-hidden">
                           {desktopImgUrl ? (
                             <div className="absolute inset-0 w-full h-full flex items-center justify-center overflow-hidden pointer-events-none">
@@ -1882,7 +1916,7 @@ const FeaturedCollectionsManager: React.FC = () => {
                       )}
 
                       {/* SOLID / MINIMAL LAYOUT PREVIEW */}
-                      {form.banner_layout === 'solid' && (
+                      {Boolean(form.title?.trim() || form.badge_text?.trim() || form.description?.trim() || form.cta_text?.trim()) && form.banner_layout === 'solid' && (
                         <div className="w-full min-h-[380px] relative flex flex-col justify-stretch p-8 sm:p-12">
                           <div className={`w-full h-full min-h-[380px] flex flex-col ${canvasVAlignClass} z-10`}>
                             <div

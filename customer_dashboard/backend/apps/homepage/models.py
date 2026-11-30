@@ -459,6 +459,7 @@ class FeaturedCollection(BaseModel):
     cta_text = models.CharField(
         max_length=100,
         default="Explore Collection",
+        blank=True,
         verbose_name="CTA Button Text",
     )
     cta_action_type = models.CharField(

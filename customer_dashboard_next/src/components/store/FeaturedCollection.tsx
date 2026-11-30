@@ -253,6 +253,14 @@ const FeaturedCollection: React.FC<FeaturedCollectionProps> = ({ initialCollecti
     );
   };
 
+  const hasContent = Boolean(
+    activeCollection.title?.trim() ||
+    activeCollection.description?.trim() ||
+    activeCollection.cta_text?.trim() ||
+    activeCollection.badge_text?.trim() ||
+    activeCollection.offer_text?.trim()
+  );
+
   return (
     <section
       id="featured-collection-banner"
@@ -266,9 +274,49 @@ const FeaturedCollection: React.FC<FeaturedCollectionProps> = ({ initialCollecti
       onMouseLeave={() => setIsPaused(false)}
     >
       {/* ─────────────────────────────────────────────────────────────
-          LAYOUT OPTION A: SPLIT IMAGE + CONTENT
+          LAYOUT OPTION 1: PURE GRAPHIC ARTWORK (NO TEXT OVERLAYS)
+          Guarantees 100% flush fit from left to right with 0 side borders.
+          Fitting / padding is allowed strictly at the top and bottom.
       ───────────────────────────────────────────────────────────── */}
-      {layout === 'split' && (
+      {!hasContent ? (
+        <div className="w-full relative flex items-center justify-center overflow-hidden">
+          {activeCollection.cta_url ? (
+            <Link
+              href={activeCollection.cta_url}
+              target={activeCollection.cta_open_in_new_tab ? '_blank' : undefined}
+              rel={activeCollection.cta_open_in_new_tab ? 'noopener noreferrer' : undefined}
+              className="w-full block cursor-pointer select-none"
+            >
+              <picture className="w-full flex items-center justify-center" style={{ width: '100%', minWidth: '100%' }}>
+                {mobileImage && mobileImage !== desktopImage && (
+                  <source media="(max-width: 768px)" srcSet={mobileImage} />
+                )}
+                <img
+                  src={desktopImage}
+                  alt="FAAZO Promotional Banner"
+                  className="w-full h-auto object-contain object-center block"
+                  style={{ width: '100%', minWidth: '100%', maxWidth: '100%', display: 'block' }}
+                />
+              </picture>
+            </Link>
+          ) : (
+            <picture className="w-full flex items-center justify-center" style={{ width: '100%', minWidth: '100%' }}>
+              {mobileImage && mobileImage !== desktopImage && (
+                <source media="(max-width: 768px)" srcSet={mobileImage} />
+              )}
+              <img
+                src={desktopImage}
+                alt="FAAZO Promotional Banner"
+                className="w-full h-auto object-contain object-center block"
+                style={{ width: '100%', minWidth: '100%', maxWidth: '100%', display: 'block' }}
+              />
+            </picture>
+          )}
+        </div>
+      ) : layout === 'split' ? (
+        /* ─────────────────────────────────────────────────────────────
+            LAYOUT OPTION 2: SPLIT IMAGE + CONTENT
+        ───────────────────────────────────────────────────────────── */
         <div className="w-full min-h-[460px] lg:min-h-[540px] grid grid-cols-1 lg:grid-cols-12 items-stretch relative">
           {/* Ambient Background Mesh */}
           <div
@@ -360,57 +408,36 @@ const FeaturedCollection: React.FC<FeaturedCollectionProps> = ({ initialCollecti
             className={`w-full relative min-h-[340px] sm:min-h-[420px] lg:min-h-full flex items-center justify-center overflow-hidden lg:col-span-6 ${imgPos === 'left' ? 'order-2 lg:order-1' : 'order-2 lg:order-2'
               }`}
           >
-            {imgFit === 'cover' ? (
-              <picture className="w-full h-full absolute inset-0">
-                {mobileImage && mobileImage !== desktopImage && (
-                  <source media="(max-width: 768px)" srcSet={mobileImage} />
-                )}
-                <img
-                  src={desktopImage}
-                  alt={activeCollection.title || 'Featured Collection'}
-                  className="w-full h-full object-cover object-center transform transition-transform duration-500"
-                />
-              </picture>
-            ) : (
-              <div className="relative w-full h-full flex items-center justify-center p-8 sm:p-12 lg:p-14">
-                {/* Soft backdrop radial glow */}
-                <div className="absolute w-[80%] aspect-square rounded-full bg-white/60 blur-3xl -z-10 pointer-events-none" />
-                <picture className="max-w-[560px] w-full flex items-center justify-center">
-                  {mobileImage && mobileImage !== desktopImage && (
-                    <source media="(max-width: 768px)" srcSet={mobileImage} />
-                  )}
-                  <img
-                    src={desktopImage}
-                    alt={activeCollection.title || 'Featured Collection'}
-                    className="w-full max-h-[440px] object-contain drop-shadow-[0_20px_35px_rgba(0,0,0,0.12)] transform hover:scale-[1.02] transition-transform duration-500"
-                  />
-                </picture>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ─────────────────────────────────────────────────────────────
-          LAYOUT OPTION B: FULL BACKGROUND IMAGE
-      ───────────────────────────────────────────────────────────── */}
-      {layout === 'background' && (
-        <div className="w-full min-h-[440px] sm:min-h-[500px] lg:min-h-[560px] relative flex flex-col justify-center overflow-hidden">
-          {/* Full bleed background picture */}
-          <div className="absolute inset-0 w-full h-full flex items-center justify-center overflow-hidden pointer-events-none">
-            <picture className="w-full flex items-center justify-center">
+            <picture className="w-full flex items-center justify-center" style={{ width: '100%', minWidth: '100%' }}>
               {mobileImage && mobileImage !== desktopImage && (
                 <source media="(max-width: 768px)" srcSet={mobileImage} />
               )}
               <img
                 src={desktopImage}
                 alt={activeCollection.title || 'Featured Collection'}
-                className={`w-full ${
-                  imgFit === 'cover'
-                    ? 'h-full object-cover'
-                    : 'h-auto max-h-none object-contain'
-                } object-center`}
-                style={{ width: '100%', minWidth: '100%' }}
+                className="w-full h-auto object-contain object-center block"
+                style={{ width: '100%', minWidth: '100%', maxWidth: '100%', display: 'block' }}
+              />
+            </picture>
+          </div>
+        </div>
+      ) : (
+        /* ─────────────────────────────────────────────────────────────
+            LAYOUT OPTION 3: FULL BACKGROUND IMAGE WITH TEXT OVERLAY
+            Image spans 100% width flush to left & right with 0 side borders.
+        ───────────────────────────────────────────────────────────── */
+        <div className="w-full min-h-[440px] sm:min-h-[500px] lg:min-h-[560px] relative flex flex-col justify-center overflow-hidden">
+          {/* Full bleed background picture */}
+          <div className="absolute inset-0 w-full h-full flex items-center justify-center overflow-hidden pointer-events-none">
+            <picture className="w-full flex items-center justify-center" style={{ width: '100%', minWidth: '100%' }}>
+              {mobileImage && mobileImage !== desktopImage && (
+                <source media="(max-width: 768px)" srcSet={mobileImage} />
+              )}
+              <img
+                src={desktopImage}
+                alt={activeCollection.title || 'Featured Collection'}
+                className="w-full h-auto object-contain object-center block"
+                style={{ width: '100%', minWidth: '100%', maxWidth: '100%', display: 'block' }}
               />
             </picture>
           </div>
@@ -464,7 +491,7 @@ const FeaturedCollection: React.FC<FeaturedCollectionProps> = ({ initialCollecti
               )}
 
               {/* Description */}
-              {activeCollection.description && (
+              {activeCollection.description && activeCollection.description.trim().length > 0 && (
                 <p
                   className={`text-base sm:text-lg mb-8 leading-relaxed font-normal opacity-95 drop-shadow-sm ${hAlign === 'center' ? 'text-center mx-auto' : hAlign === 'right' ? 'text-right ml-auto' : 'text-left mr-auto'
                     }`}
@@ -601,8 +628,8 @@ const FeaturedCollection: React.FC<FeaturedCollectionProps> = ({ initialCollecti
                 onClick={() => setActiveIndex(idx)}
                 aria-label={`Go to slide ${idx + 1}: ${coll.title}`}
                 className={`transition-all duration-300 rounded-full cursor-pointer ${idx === activeIndex
-                    ? 'w-7 h-2 bg-white shadow-sm'
-                    : 'w-2 h-2 bg-white/50 hover:bg-white/80'
+                  ? 'w-7 h-2 bg-white shadow-sm'
+                  : 'w-2 h-2 bg-white/50 hover:bg-white/80'
                   }`}
               />
             ))}

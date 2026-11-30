@@ -59,6 +59,7 @@ export interface PreservedBannerImageProps {
   alt?: string;
   className?: string;
   containerClassName?: string;
+  aspectRatio?: string; // If 'responsive', suppresses inline aspectRatio style so CSS classes take effect
   aspectRatioFallback?: string;
   priority?: boolean;
   objectFit?: 'contain' | 'cover' | 'fill' | 'none' | 'scale-down';
@@ -82,6 +83,7 @@ export const PreservedBannerImage: React.FC<PreservedBannerImageProps> = ({
   alt = 'Promotional Banner',
   className = '',
   containerClassName = '',
+  aspectRatio,
   aspectRatioFallback = '2048/762',
   priority = false,
   objectFit = 'contain',
@@ -113,11 +115,17 @@ export const PreservedBannerImage: React.FC<PreservedBannerImageProps> = ({
   const desktopUrl = getAbsoluteImageUrl(src);
   const mobileUrl = mobileSrc ? getAbsoluteImageUrl(mobileSrc) : null;
 
+  // If aspectRatio is 'responsive', we rely on CSS classes (e.g. aspect-[...])
+  const resolvedAspectRatio =
+    aspectRatio === 'responsive'
+      ? undefined
+      : aspectRatio || detectedRatio;
+
   return (
     <div
       className={`relative w-full overflow-hidden select-none ${containerClassName}`}
       style={{
-        aspectRatio: detectedRatio,
+        ...(resolvedAspectRatio ? { aspectRatio: resolvedAspectRatio } : {}),
         backgroundColor: backgroundColor || 'transparent',
       }}
     >

@@ -456,19 +456,28 @@ class FeaturedCollectionWriteSerializer(serializers.ModelSerializer):
             if field in data:
                 val = data[field]
                 if val in ("__clear__", "__delete__"):
+                    if hasattr(data, '_mutable'):
+                        data._mutable = True
                     data[field] = None
                 elif val in ("", "null", "undefined", False, None) or (isinstance(val, str) and not hasattr(val, "read")):
                     if self.instance and getattr(self.instance, field, None):
-                        del data[field]
+                        try:
+                            del data[field]
+                        except Exception:
+                            pass
                     else:
+                        if hasattr(data, '_mutable'):
+                            data._mutable = True
                         data[field] = None
 
         for field in ("start_date", "end_date"):
-            if field in data and (data[field] in ("", "null", "undefined", "None", False, None)):
-                if hasattr(data, "setlist"):
-                    data.setlist(field, [])
-                else:
-                    data[field] = None
+            if field in data and data[field] in ("", "null", "undefined", "None", False, None):
+                if hasattr(data, "_mutable"):
+                    data._mutable = True
+                try:
+                    data[field] = ""
+                except Exception:
+                    pass
         if "cta_target_id" in data and (data["cta_target_id"] is None or data["cta_target_id"] == "null"):
             data["cta_target_id"] = ""
         return super().to_internal_value(data)
@@ -1074,11 +1083,13 @@ class DailyOfferWriteSerializer(serializers.ModelSerializer):
                         data[field] = None
 
         for field in ("start_date", "end_date"):
-            if field in data and (data[field] in ("", "null", "undefined", "None", False, None)):
-                if hasattr(data, "setlist"):
-                    data.setlist(field, [])
-                else:
-                    data[field] = None
+            if field in data and data[field] in ("", "null", "undefined", "None", False, None):
+                if hasattr(data, "_mutable"):
+                    data._mutable = True
+                try:
+                    data[field] = ""
+                except Exception:
+                    pass
         if "cta_target_id" in data and (data["cta_target_id"] is None or data["cta_target_id"] == "null"):
             data["cta_target_id"] = ""
 

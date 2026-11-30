@@ -17,6 +17,7 @@ export default async function HomePage() {
   // Fetch homepage data in parallel on the server side for maximum performance and SEO
   const [
     heroRes,
+    promoRes,
     categoriesRes,
     bestsellersRes,
     recommendedRes,
@@ -27,6 +28,7 @@ export default async function HomePage() {
     brandDealsRes,
   ] = await Promise.all([
     serverFetch<any[]>('homepage/hero/', { revalidate }),
+    serverFetch<any>('homepage/promo-banner/', { revalidate }),
     serverFetch<any[]>('homepage/categories/', { revalidate }),
     serverFetch<any[]>('homepage/best-sellers/', { revalidate }),
     serverFetch<any[]>('homepage/recommended/', { revalidate }),
@@ -38,6 +40,7 @@ export default async function HomePage() {
   ]);
 
   const initialSlides = heroRes.data || [];
+  const initialPromoBanner = promoRes.data || null;
   const initialCategories = categoriesRes.data || [];
   const initialBestSellers = bestsellersRes.data || [];
   const initialRecommended = recommendedRes.data || [];
@@ -50,6 +53,7 @@ export default async function HomePage() {
   return (
     <HomeClient
       initialSlides={initialSlides}
+      initialPromoBanner={initialPromoBanner}
       initialCategories={initialCategories}
       initialBestSellers={initialBestSellers}
       initialRecommended={initialRecommended}

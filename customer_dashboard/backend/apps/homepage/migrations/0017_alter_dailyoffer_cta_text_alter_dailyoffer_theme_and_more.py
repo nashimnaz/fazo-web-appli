@@ -42,7 +42,7 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.RunSQL(
-            sql="DROP TABLE IF EXISTS homepage_universalbanner CASCADE;",
+            sql="DROP TABLE IF EXISTS homepage_universalbanner;",
             reverse_sql="",
             state_operations=[
                 migrations.DeleteModel(

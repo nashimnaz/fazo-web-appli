@@ -319,12 +319,12 @@ export function createDefaultBannerLayout(bannerData: any = {}, bannerType: stri
   return {
     version: 1,
     enabled: true,
-    canvasWidth: 1440,
-    canvasHeight: 480,
+    canvasWidth: 1320,
+    canvasHeight: 420,
     aspectRatio: {
-      desktop: '3/1',
-      tablet: '2/1',
-      mobile: '3/3.7',
+      desktop: '3.15/1',
+      tablet: '2.8/1',
+      mobile: '2.2/1',
     },
     backgroundColor: bannerData.bg_color || '#FFFFFF',
     backgroundImageUrl: typeof bgImg === 'string' ? bgImg : null,
