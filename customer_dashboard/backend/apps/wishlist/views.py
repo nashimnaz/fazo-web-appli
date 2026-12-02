@@ -75,6 +75,17 @@ class WishlistToggleView(APIView):
             else:
                 is_wishlisted = True
                 msg = f"Added '{product.name}' to your wishlist."
+                try:
+                    from apps.homepage.models import ProductActivityEvent
+                    from apps.homepage.trending_service import record_product_activity
+                    record_product_activity(
+                        product,
+                        ProductActivityEvent.EVENT_WISHLIST_ADD,
+                        request=request,
+                        user=request.user,
+                    )
+                except Exception:
+                    pass
 
         serializer = WishlistSerializer(wishlist, context={"request": request})
         return success_response(

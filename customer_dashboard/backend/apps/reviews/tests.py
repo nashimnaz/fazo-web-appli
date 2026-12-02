@@ -1,4 +1,9 @@
 from decimal import Decimal
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from django.core.management import call_command
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
@@ -66,6 +71,60 @@ class ProductRatingPipelineTests(TestCase):
             sort_order=1,
             is_visible=True,
         )
+
+    def test_rating_reconciliation_preserves_customer_reviews(self):
+        from apps.reviews.management.commands.reconcile_product_ratings import fixture_reviews
+
+        fixture_user = User.objects.create_user(
+            email="test_reviewer_a1b2c3@faazo.com",
+            password=None,
+            full_name="Dr. Automated Tester",
+        )
+        content = {
+            "rating": 5,
+            "title": "Outstanding Precision & Low Vibration!",
+            "comment": "Used this in clinical practice for 2 weeks. Extremely quiet operation and ceramic bearings perform great.",
+            "pros": "Quiet, Autoclavable, High torque",
+            "cons": "None so far",
+        }
+        fixture = ProductReview.objects.create(
+            product=self.product, user=fixture_user, status=ReviewStatus.APPROVED, **content,
+        )
+        genuine = ProductReview.objects.create(
+            product=self.product, user=self.customer_user, rating=3, title="Genuine feedback",
+            comment="Works as expected.", status=ReviewStatus.APPROVED,
+        )
+        ProductReview.objects.create(
+            product=self.product, user=self.customer_user_2, rating=1, title="Pending",
+            comment="Awaiting moderation.", status=ReviewStatus.PENDING,
+        )
+        ProductReview.objects.create(
+            product=self.product, user=self.customer_user_3, rating=1, title="Rejected",
+            comment="Rejected in moderation.", status=ReviewStatus.REJECTED,
+        )
+        Product.objects.filter(pk=self.product.pk).update(average_rating=5, total_reviews=99)
+        self.assertEqual(list(fixture_reviews().values_list("pk", flat=True)), [fixture.pk])
+        call_command("reconcile_product_ratings", stdout=StringIO())
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.total_reviews, 99)
+
+        with TemporaryDirectory() as directory:
+            backup = Path(directory) / "test-backup"
+            backup.write_bytes(b"test backup placeholder")
+            output = StringIO()
+            call_command(
+                "reconcile_product_ratings", apply=True, backup_file=str(backup),
+                remove_confirmed=[fixture.pk], stdout=output,
+            )
+        fixture.refresh_from_db()
+        genuine.refresh_from_db()
+        self.product.refresh_from_db()
+        self.assertTrue(fixture.is_deleted)
+        self.assertIsNotNone(fixture.deleted_at)
+        self.assertFalse(genuine.is_deleted)
+        self.assertEqual(self.product.average_rating, Decimal("3.00"))
+        self.assertEqual(self.product.total_reviews, 1)
+        self.assertEqual(self.product.rating_distribution, {"1": 0, "2": 0, "3": 1, "4": 0, "5": 0})
 
     def test_zero_reviews_default_state(self):
         """Zero review product should return 0.00 and 0 in APIs."""

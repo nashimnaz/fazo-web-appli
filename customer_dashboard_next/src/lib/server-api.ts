@@ -61,8 +61,25 @@ export async function serverFetch<T>(
     fetchOptions.next!.tags = options.tags;
   }
 
+  const tryFetchUrl = async (targetUrl: string): Promise<Response> => {
+    return fetch(targetUrl, fetchOptions);
+  };
+
   try {
-    const res = await fetch(url.toString(), fetchOptions);
+    let res: Response;
+    const targetUrl = url.toString();
+    try {
+      res = await tryFetchUrl(targetUrl);
+    } catch (firstErr) {
+      // On Windows/Node, localhost vs 127.0.0.1 IPv4/IPv6 loopback can differ — retry alternate loopback
+      const altUrl = targetUrl.includes('://127.0.0.1:')
+        ? targetUrl.replace('://127.0.0.1:', '://localhost:')
+        : targetUrl.includes('://localhost:')
+          ? targetUrl.replace('://localhost:', '://127.0.0.1:')
+          : '';
+      if (!altUrl) throw firstErr;
+      res = await tryFetchUrl(altUrl);
+    }
 
     if (!res.ok) {
       if (res.status === 404) {

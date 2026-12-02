@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyProductRating } from '@/components/store/EmptyProductRating';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -606,7 +607,7 @@ export default function ProductListingPage({
                                   </div>
                                 );
                               }
-                              return null;
+                              return <EmptyProductRating />;
                             })()}
                             <span
                               className={`text-[10px] font-bold ${
@@ -733,7 +734,7 @@ export default function ProductListingPage({
                                   </div>
                                 );
                               }
-                              return <span />;
+                              return <EmptyProductRating />;
                             })()}
                             <span
                               className={`text-[10px] font-bold ${

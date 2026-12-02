@@ -9,44 +9,81 @@ import Hero from '@/components/store/Hero';
 import CategoryList from '@/components/store/CategoryList';
 import BrandLogos from '@/components/store/BrandLogos';
 const BestSellers = dynamic(() => import('@/components/store/BestSellers'), { ssr: true });
-import FeaturedCollection from '@/components/store/FeaturedCollection';
 import WhyChooseBanner from '@/components/store/WhyChooseBanner';
 const FeaturedCombos = dynamic(() => import('@/components/store/FeaturedCombos'), { ssr: true });
 const ExploreSolutions = dynamic(() => import('@/components/store/ExploreSolutions'), { ssr: true });
-import WhyChoosePanel from '@/components/store/WhyChoosePanel';
-import BrandDealsSection from '@/components/store/BrandDealsSection';
 const Testimonials = dynamic(() => import('@/components/store/Testimonials'), { ssr: true });
 const Recommended = dynamic(() => import('@/components/store/Recommended'), { ssr: true });
 import ProfessionalsChoice from '@/components/store/ProfessionalsChoice';
 import DailyOffersSection from '@/components/store/daily-offers/DailyOffersSection';
+import NewArrivals from '@/components/store/NewArrivals';
+import TrendingProducts from '@/components/store/TrendingProducts';
+import HomepageComboDeals, { type HomepageComboSection } from '@/components/store/HomepageComboDeals';
+import HomepageSpecialOffers, { type HomepageSpecialOffer } from '@/components/store/HomepageSpecialOffers';
+import { CustomProductSections, type CustomSection } from '@/components/store/CustomProductSections';
+import MostSearchedProducts from '@/components/store/MostSearchedProducts';
+import WebinarEventsBanner, { BelowMostSearchedBanners, useWebinarBanners } from '@/components/store/WebinarEventsBanner';
 
 interface HomeClientProps {
   initialSlides: any[];
   initialPromoBanner?: any;
   initialCategories: any[];
+  initialBrands?: any[];
   initialBestSellers: any[];
   initialRecommended: any[];
   initialCombos: any[];
-  initialCollections?: any[];
+  homepageComboSection?: HomepageComboSection | null;
+  homepageOffers: HomepageSpecialOffer[];
+  customSections: CustomSection[];
   initialSolutions?: any[];
   initialDailyOffers?: any[];
-  initialBrandDeals?: any[];
+  initialNewArrivals?: {
+    settings?: any;
+    products?: any[];
+  } | null;
+  initialTrendingProducts?: {
+    settings?: any;
+    products?: any[];
+  } | null;
+  initialMostSearchedProducts?: {
+    settings?: any;
+    products?: any[];
+  } | null;
+  initialWebinarBanners?: {
+    is_section_enabled?: boolean;
+    banners?: any[];
+  } | null;
+  fallbackWebinarImageUrl?: string;
 }
 
 export default function HomeClient({
   initialSlides,
   initialPromoBanner,
   initialCategories,
+  initialBrands,
   initialBestSellers,
   initialRecommended,
   initialCombos,
-  initialCollections,
+  homepageComboSection,
+  homepageOffers,
+  customSections,
   initialSolutions,
   initialDailyOffers,
-  initialBrandDeals,
+  initialNewArrivals,
+  initialTrendingProducts,
+  initialMostSearchedProducts,
+  initialWebinarBanners,
+  fallbackWebinarImageUrl,
 }: HomeClientProps) {
   const router = useRouter();
   const store = useStore();
+  const webinarBanners = useWebinarBanners({
+    initialData: initialWebinarBanners,
+    backendLoaded: Boolean(initialWebinarBanners),
+    fallbackDesktopImageUrl: fallbackWebinarImageUrl,
+  });
+  const carouselBanners = webinarBanners.filter((banner) => banner.placement !== 'below');
+  const belowMostSearchedBanners = webinarBanners.filter((banner) => banner.placement === 'below');
 
   const handleProductClick = (slug: string) => {
     router.push(`/products/${slug}`);
@@ -79,15 +116,13 @@ export default function HomeClient({
     : (initialRecommended as any)?.data || (initialRecommended as any)?.results || [];
   const safeSlides = Array.isArray(initialSlides) ? initialSlides : (initialSlides as any)?.data || [];
   const safeCombos = Array.isArray(initialCombos) ? initialCombos : (initialCombos as any)?.data || [];
-  const safeCollections = Array.isArray(initialCollections) ? initialCollections : (initialCollections as any)?.data || [];
   const safeSolutions = Array.isArray(initialSolutions) ? initialSolutions : (initialSolutions as any)?.data || [];
   const safeDailyOffers = Array.isArray(initialDailyOffers) ? initialDailyOffers : (initialDailyOffers as any)?.data || [];
-  const safeBrandDeals = Array.isArray(initialBrandDeals) ? initialBrandDeals : (initialBrandDeals as any)?.data || [];
 
-  // Maps the categories backend structure to initialCategories props format
+  // Maps either HomepageCategory rows or catalogue Category rows to CategoryList props format
   const mappedCategories = safeCategories.map((c: any) => {
     if (!c) return null;
-    const slug = c.category_slug ?? c.category ?? '';
+    const slug = c.category_slug ?? c.slug ?? c.category ?? String(c.id || '');
     const getCategoryFallbackImage = (sSlug: string): string => {
       const s = String(sSlug || '').toLowerCase();
       if (s.includes('handpiece')) return '/images/category_handpieces.png';
@@ -98,9 +133,9 @@ export default function HomeClient({
       return '/images/category_materials.png';
     };
     return {
-      id: c.category_slug ?? c.category,
-      title: c.display_title || c.title || 'Category',
-      image: getAbsoluteImageUrl(c.card_image_url) || getCategoryFallbackImage(slug),
+      id: slug,
+      title: c.display_title || c.category_name || c.name || c.title || 'Category',
+      image: getAbsoluteImageUrl(c.card_image_url || c.image) || getCategoryFallbackImage(slug),
     };
   }).filter(Boolean);
 
@@ -112,13 +147,13 @@ export default function HomeClient({
     const rawReviews = b.total_reviews ?? b.reviews_count ?? b.review_count ?? b.reviews;
     const reviews = rawReviews !== undefined && rawReviews !== null ? parseInt(String(rawReviews), 10) : 0;
     return {
-      id:       b.product_slug ?? b.product,
-      title:    b.display_heading || b.product_name || 'Featured Product',
-      subtitle: b.display_short_description || '',
-      price:    price,
-      rating:   rating,
-      reviews:  reviews,
-      image:    getAbsoluteImageUrl(b.display_image_url) || '/images/nsk_handpiece_portrait.png',
+      id: b.product_slug ?? b.slug ?? b.product,
+      title: b.display_heading || b.product_name || b.name || 'Featured Product',
+      subtitle: b.display_short_description || b.short_description || '',
+      price: price,
+      rating: rating,
+      reviews: reviews,
+      image: getAbsoluteImageUrl(b.display_image_url || b.primary_image) || '/images/nsk_handpiece_portrait.png',
     };
   }).filter(Boolean);
 
@@ -127,26 +162,56 @@ export default function HomeClient({
     const price = item.pricing ? parseFloat(item.pricing.effective_price || item.pricing.selling_price || '0') : (item.price ? parseFloat(item.price) : 0);
     const mrp = item.pricing ? parseFloat(item.pricing.mrp || '0') : (item.originalPrice || item.original_price ? parseFloat(item.originalPrice || item.original_price) : undefined);
     const discountPct = item.pricing?.discount_percentage;
-    const discountStr = discountPct && discountPct > 0 
-      ? `${Math.round(discountPct)}% OFF` 
+    const discountStr = discountPct && discountPct > 0
+      ? `${Math.round(discountPct)}% OFF`
       : (mrp && mrp > price ? `${Math.round(((mrp - price) / mrp) * 100)}% OFF` : '');
 
     const rating = item.average_rating || item.avg_rating || item.rating ? parseFloat(item.average_rating || item.avg_rating || item.rating) : undefined;
     const reviews = item.total_reviews || item.reviews_count || item.review_count || item.reviews ? parseInt(item.total_reviews || item.reviews_count || item.review_count || item.reviews) : undefined;
 
     return {
-      id:           item.product_slug ?? item.slug ?? item.product ?? String(item.id),
-      title:        item.product_name ?? item.name ?? '',
+      id: item.product_slug ?? item.slug ?? item.product ?? String(item.id),
+      title: item.product_name ?? item.name ?? '',
       manufacturer: item.brand_name || 'Brand',
-      category:     item.category_name,
-      rating:       rating && rating > 0 ? rating : undefined,
-      reviews:      reviews && reviews > 0 ? reviews : undefined,
-      price:        price,
+      category: item.category_name,
+      rating: rating && rating > 0 ? rating : undefined,
+      reviews: reviews && reviews > 0 ? reviews : undefined,
+      price: price,
       originalPrice: mrp && mrp > price ? mrp : undefined,
-      image:        getAbsoluteImageUrl(item.primary_image || (item.images && item.images[0]?.image) || item.image || ''),
-      discount:     discountStr,
+      image: getAbsoluteImageUrl(item.primary_image || (item.images && item.images[0]?.image) || item.image || ''),
+      discount: discountStr,
     };
   }).filter(Boolean);
+
+  const trendingDisplayOrder = initialTrendingProducts?.settings?.display_order ?? 2;
+  const trendingBgColor = initialTrendingProducts?.settings?.bg_color || '#FEF9E7';
+  const mostSearchedDisplayOrder = initialMostSearchedProducts?.settings?.display_order ?? 1;
+
+  const renderMostSearchedSection = () => (
+    <>
+      <MostSearchedProducts
+        initialProducts={initialMostSearchedProducts ? initialMostSearchedProducts.products : undefined}
+        settings={initialMostSearchedProducts ? initialMostSearchedProducts.settings : undefined}
+        backendLoaded={Boolean(initialMostSearchedProducts)}
+        syncedBgColor={trendingBgColor}
+      />
+      <BelowMostSearchedBanners banners={belowMostSearchedBanners} />
+      {homepageComboSection?.enabled && <HomepageComboDeals combos={homepageComboSection.combos} />}
+      <HomepageSpecialOffers offers={homepageOffers} />
+      <CustomProductSections sections={customSections} placement="showcases" />
+    </>
+  );
+
+  const renderTrendingSection = () => (
+    <>
+      <TrendingProducts
+        initialProducts={initialTrendingProducts ? initialTrendingProducts.products : undefined}
+        settings={initialTrendingProducts ? initialTrendingProducts.settings : undefined}
+        backendLoaded={Boolean(initialTrendingProducts)}
+      />
+      {mostSearchedDisplayOrder === 1 && renderMostSearchedSection()}
+    </>
+  );
 
   return (
     <>
@@ -154,6 +219,9 @@ export default function HomeClient({
       <CategoryList onCategoryClick={handleCategoryClick} initialCategories={mappedCategories} />
       <WhyChooseBanner />
       <DailyOffersSection initialOffers={safeDailyOffers} />
+      <CustomProductSections sections={customSections} placement="daily-offers" />
+      {mostSearchedDisplayOrder <= 0 && renderMostSearchedSection()}
+      {trendingDisplayOrder <= 0 && renderTrendingSection()}
       <BestSellers
         onProductClick={handleProductClick}
         onOpenLoginModal={store.openLoginModal}
@@ -163,8 +231,15 @@ export default function HomeClient({
         showToast={store.showToast}
         initialProducts={mappedBestSellers}
       />
-      <FeaturedCollection initialCollections={safeCollections} />
-      <BrandLogos />
+      <NewArrivals
+        initialProducts={initialNewArrivals ? initialNewArrivals.products : undefined}
+        settings={initialNewArrivals ? initialNewArrivals.settings : undefined}
+        backendLoaded={Boolean(initialNewArrivals)}
+      />
+      <CustomProductSections sections={customSections} placement="new-arrivals" />
+      <WebinarEventsBanner banners={carouselBanners} />
+      {trendingDisplayOrder === 1 && renderTrendingSection()}
+      <BrandLogos initialBrands={initialBrands} />
       <FeaturedCombos
         onComboClick={handleComboClick}
         setCurrentView={handleViewChange}
@@ -176,9 +251,9 @@ export default function HomeClient({
         initialCombos={safeCombos}
       />
       <ExploreSolutions initialSolutions={safeSolutions} />
-      <WhyChoosePanel />
-      <BrandDealsSection initialBrandDeals={safeBrandDeals} />
+      {trendingDisplayOrder === 2 && renderTrendingSection()}
       <Testimonials />
+      {mostSearchedDisplayOrder === 2 && renderMostSearchedSection()}
       <Recommended
         onProductClick={handleProductClick}
         onOpenLoginModal={store.openLoginModal}
@@ -188,6 +263,9 @@ export default function HomeClient({
         showToast={store.showToast}
         initialProducts={mappedRecommended}
       />
+      {trendingDisplayOrder >= 3 && renderTrendingSection()}
+      {mostSearchedDisplayOrder >= 3 && renderMostSearchedSection()}
+      <CustomProductSections sections={customSections} placement="end" />
       <ProfessionalsChoice />
     </>
   );

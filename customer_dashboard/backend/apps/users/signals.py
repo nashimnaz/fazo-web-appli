@@ -25,7 +25,7 @@ def create_user_profile(sender, instance, created: bool, **kwargs):
     """
     Create a UserProfile automatically when a new User is saved for the first time.
     """
-    if not created:
+    if not created or kwargs.get("raw"):
         return
 
     _, UserProfile = get_user_model_lazy()

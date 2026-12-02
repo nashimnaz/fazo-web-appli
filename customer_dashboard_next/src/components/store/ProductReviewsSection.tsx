@@ -183,9 +183,13 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
           <div className="sm:col-span-4 flex flex-col items-center sm:items-start justify-center sm:border-r sm:border-slate-100 sm:pr-4 text-center sm:text-left">
             <div className="flex items-center gap-2">
               <span className="text-3xl font-black text-slate-900 font-display">
-                {summary.average_rating ? summary.average_rating.toFixed(1) : '0.0'}
+                {summary.total_reviews > 0 && summary.average_rating ? summary.average_rating.toFixed(1) : '0.0'}
               </span>
-              <Star className="w-6 h-6 fill-emerald-600 text-emerald-600 mb-0.5" />
+              {summary.total_reviews > 0 ? <Star className="w-6 h-6 fill-emerald-600 text-emerald-600 mb-0.5" /> : (
+                <span className="inline-flex" aria-hidden="true">
+                  {[1, 2, 3, 4, 5].map((star) => <Star key={star} className="h-4 w-4 fill-none stroke-slate-400" />)}
+                </span>
+              )}
             </div>
 
             <span className="text-xs font-semibold text-slate-500 mt-1">

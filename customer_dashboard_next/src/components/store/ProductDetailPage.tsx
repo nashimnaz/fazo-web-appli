@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyProductRating } from '@/components/store/EmptyProductRating';
 import React, { useState, useEffect } from 'react';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Pagination } from 'swiper/modules';
@@ -40,6 +41,7 @@ import {
 import { useGuestGuard } from '../../hooks/useGuestGuard';
 import { useAuth } from '../../hooks/useAuth';
 import { api, getAbsoluteImageUrl } from '../../lib/api';
+import { trackPostSearchVisitIfApplicable } from '../../lib/search-tracking';
 
 const fallbackStaticProducts: any[] = [
   {
@@ -145,6 +147,7 @@ const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         const payload = res.data?.data ?? res.data;
         if (payload && (payload.id || payload.slug)) {
           setProductData(payload);
+          trackPostSearchVisitIfApplicable(activeProductId, payload.id || payload.slug);
         } else {
           // API responded but no usable data — try static mock
           const localProd = getStaticProductDetail(activeProductId);
@@ -847,7 +850,7 @@ const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               <div className="flex items-center gap-1.5">
                 <div className="flex items-center">
                   {[1, 2, 3, 4, 5].map((starVal) => {
-                    const avg = productData?.average_rating ? parseFloat(productData.average_rating) : 0;
+                    const avg = productData?.total_reviews > 0 && productData?.average_rating ? parseFloat(productData.average_rating) : 0;
                     const isFilled = avg >= starVal || (avg >= starVal - 0.5 && avg < starVal);
                     return (
                       <Star
@@ -855,14 +858,14 @@ const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                         className={`w-3.5 h-3.5 ${
                           isFilled
                             ? 'fill-amber-400 stroke-amber-400 text-amber-400'
-                            : 'fill-slate-100 stroke-slate-300 text-slate-300'
+                            : 'fill-none stroke-slate-300 text-slate-300'
                         }`}
                       />
                     );
                   })}
                 </div>
                 <span className="text-[11px] font-bold text-slate-700 mt-0.5">
-                  {productData?.average_rating && parseFloat(productData.average_rating) > 0
+                  {productData?.total_reviews > 0 && productData?.average_rating && parseFloat(productData.average_rating) > 0
                     ? parseFloat(productData.average_rating).toFixed(1)
                     : '0.0'}
                   <span className="text-slate-400 font-medium ml-1.5 hover:text-[#006670] hover:underline cursor-pointer" onClick={() => setActiveTab('reviews')}>
@@ -1382,14 +1385,14 @@ const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                         ) : null}
 
                         {/* Star Rating & Reviews (no fabricated ratings) */}
-                        {prod.rating > 0 ? (
+                        {prod.rating > 0 && prod.reviews > 0 ? (
                           <div className="flex items-center gap-1.5 mt-1.5">
                             <span className="bg-emerald-600 text-white text-[9.5px] font-black rounded px-1.5 py-0.5 flex items-center gap-0.5 leading-none">
                               {prod.rating.toFixed(1)} <Star className="w-2.5 h-2.5 fill-white stroke-none mt-[-1px]" />
                             </span>
                             {prod.reviews > 0 ? (
                               <span className="text-[10px] text-slate-400 font-semibold font-sans">({prod.reviews})</span>
-                            ) : null}
+                            ) : <EmptyProductRating />}
                           </div>
                         ) : null}
                       </div>
@@ -1462,7 +1465,7 @@ const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 {productData ? productData.name : 'Product'}
               </h4>
               <div className="flex items-center gap-1.5 mt-0.5">
-                {productData?.average_rating && parseFloat(productData.average_rating) > 0 ? (
+                {productData?.total_reviews > 0 && productData?.average_rating && parseFloat(productData.average_rating) > 0 ? (
                   <>
                     <div className="flex text-amber-500">
                       <Star className="w-3 h-3 fill-amber-500 stroke-amber-500" />
@@ -1472,9 +1475,7 @@ const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     </span>
                   </>
                 ) : (
-                  <span className="text-[10px] font-medium text-slate-400 mt-0.5">
-                    No reviews yet
-                  </span>
+                  <EmptyProductRating />
                 )}
               </div>
             </div>

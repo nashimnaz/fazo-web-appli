@@ -13,6 +13,7 @@ Design decisions:
 """
 
 from decimal import Decimal
+from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 from django.utils import timezone
@@ -1843,6 +1844,1071 @@ class UniversalBanner(BaseModel):
         return f"{self.name} ({self.banner_type})"
 
 
+# ============================================================
+# 11. New Arrivals Section & Products
+# ============================================================
+
+class NewArrivalSetting(BaseModel):
+    """
+    Configuration and appearance settings for the homepage 'New Arrivals' section.
+    Acts as a singleton settings record with defaults.
+    """
+
+    class Meta:
+        verbose_name = "New Arrivals Setting"
+        verbose_name_plural = "New Arrivals Settings"
+
+    title = models.CharField(
+        max_length=200,
+        default="New Arrivals",
+        verbose_name="Section Title",
+        help_text="Main heading displayed for the New Arrivals section.",
+    )
+    subtitle = models.CharField(
+        max_length=300,
+        default="Explore the latest additions to our dental catalogue.",
+        blank=True,
+        verbose_name="Section Subtitle",
+        help_text="Optional subtitle/description displayed below the title.",
+    )
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Section Visibility",
+        help_text="Enable or disable visibility of the New Arrivals section on the homepage.",
+    )
+    bg_color = models.CharField(
+        max_length=50,
+        default="#FEF9E7",
+        blank=True,
+        verbose_name="Background Color",
+        help_text="Hex code or CSS color string for the section background.",
+    )
+    show_badge = models.BooleanField(
+        default=True,
+        verbose_name="Show Badge on Cards",
+        help_text="Whether to show the NEW ARRIVAL badge on cards in this section.",
+    )
+    badge_text = models.CharField(
+        max_length=50,
+        default="NEW ARRIVAL",
+        blank=True,
+        verbose_name="Badge Text",
+        help_text="Text displayed on the product card badge (e.g. 'NEW ARRIVAL').",
+    )
+    max_products = models.PositiveSmallIntegerField(
+        default=12,
+        verbose_name="Max Products Displayed",
+        help_text="Maximum number of active products to show in the carousel.",
+    )
+    view_all_url = models.CharField(
+        max_length=200,
+        default="/new-arrivals",
+        blank=True,
+        verbose_name="View All Link URL",
+        help_text="Target URL when users click 'View All >>'.",
+    )
+
+    def __str__(self):
+        return f"New Arrivals Settings ({'Active' if self.is_active else 'Hidden'})"
+
+    @classmethod
+    def get_settings(cls):
+        """Retrieve existing settings or create default singleton."""
+        instance = cls.objects.first()
+        if not instance:
+            instance = cls.objects.create(
+                title="New Arrivals",
+                subtitle="Explore the latest additions to our dental catalogue.",
+                is_active=True,
+                bg_color="#FEF9E7",
+                show_badge=True,
+                badge_text="NEW ARRIVAL",
+                max_products=12,
+                view_all_url="/new-arrivals",
+            )
+        return instance
+
+
+class NewArrivalProduct(BaseModel):
+    """
+    A product curated by an administrator to appear in the 'New Arrivals' section.
+    Preserves admin-defined display order and allows optional custom badge override.
+    """
+
+    class Meta:
+        verbose_name = "New Arrival Product"
+        verbose_name_plural = "New Arrival Products"
+        ordering = ["sort_order", "created_at"]
+        unique_together = [("product",)]
+
+    product = models.ForeignKey(
+        "products.Product",
+        on_delete=models.CASCADE,
+        related_name="new_arrival_entries",
+        verbose_name="Product",
+        help_text="The product featured in New Arrivals. Deleting here does NOT delete the product.",
+    )
+    custom_badge = models.CharField(
+        max_length=50,
+        blank=True,
+        default="",
+        verbose_name="Custom Badge Override",
+        help_text="Optional custom badge text to override section default (e.g. 'JUST LAUNCHED').",
+    )
+    sort_order = models.PositiveSmallIntegerField(
+        default=0,
+        db_index=True,
+        verbose_name="Sort Order",
+        help_text="Determines the sequence of products in the carousel.",
+    )
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Is Active",
+        help_text="Whether this product is currently active in the New Arrivals carousel.",
+    )
+
+    def __str__(self):
+        return f"New Arrival: {self.product.name} (order: {self.sort_order})"
+
+
+# ============================================================
+# 12. Webinars & Events Image-Only Promotional Banners
+# ============================================================
+
+class WebinarBannerSetting(BaseModel):
+    """
+    Singleton section-level toggle for the homepage 'Webinars & Events Banner' section.
+    """
+
+    class Meta:
+        verbose_name = "Webinar Banner Setting"
+        verbose_name_plural = "Webinar Banner Settings"
+
+    is_section_enabled = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Enable Banner Section",
+        help_text="Enable or disable the Webinars & Events banner section on the homepage.",
+    )
+
+    def __str__(self):
+        return f"Webinars & Events Section ({'Enabled' if self.is_section_enabled else 'Disabled'})"
+
+    @classmethod
+    def get_settings(cls):
+        instance = cls.objects.first()
+        if not instance:
+            instance = cls.objects.create(is_section_enabled=True)
+        return instance
+
+
+class WebinarBanner(BaseModel):
+    """
+    Image-only promotional banner for Upcoming Webinars & Events.
+    The uploaded desktop/mobile artwork already contains all text, graphics, and CTA design.
+    """
+
+    class Meta:
+        verbose_name = "Webinar & Event Banner"
+        verbose_name_plural = "Webinar & Event Banners"
+        ordering = ["sort_order", "created_at"]
+
+    STATUS_CHOICES = [
+        ("draft", "Draft"),
+        ("published", "Published"),
+    ]
+
+    placement = models.CharField(
+        max_length=12,
+        choices=[("carousel", "Main carousel"), ("below", "Below the carousel")],
+        default="carousel",
+    )
+    desktop_image = OptimizedImageField(
+        upload_to="homepage/webinar_banners/desktop/",
+        null=True,
+        blank=True,
+        verbose_name="Desktop Banner Image",
+        help_text="Recommended aspect ratio ~3.13:1 (e.g. 1917 x 612 px).",
+    )
+    mobile_image = OptimizedImageField(
+        upload_to="homepage/webinar_banners/mobile/",
+        null=True,
+        blank=True,
+        verbose_name="Mobile Banner Image",
+        help_text="Optional mobile banner image. Falls back proportionally to desktop image if omitted.",
+    )
+    destination_url = models.CharField(
+        max_length=500,
+        blank=True,
+        default="",
+        verbose_name="Optional Destination URL",
+        help_text="Optional link opened when clicking the banner image. Leave blank for non-clickable image.",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="published",
+        db_index=True,
+        verbose_name="Publication Status",
+    )
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Enabled",
+    )
+    sort_order = models.PositiveSmallIntegerField(
+        default=0,
+        db_index=True,
+        verbose_name="Display Order",
+    )
+
+    def __str__(self):
+        return f"Webinar Banner #{self.sort_order} ({self.status})"
+
+
+# ============================================================
+# 13. Trending Products Section, Configuration & Activity Signals
+# ============================================================
+
+class ProductActivityEvent(BaseModel):
+    """
+    Lightweight engagement log for product views, cart additions, and wishlist additions.
+    Deduplicated per actor within a cooldown window and filtered against bot traffic.
+    """
+
+    EVENT_VIEW = "view"
+    EVENT_CART_ADD = "cart_add"
+    EVENT_WISHLIST_ADD = "wishlist_add"
+
+    EVENT_TYPE_CHOICES = [
+        (EVENT_VIEW, "Product View"),
+        (EVENT_CART_ADD, "Add to Cart"),
+        (EVENT_WISHLIST_ADD, "Wishlist Addition"),
+    ]
+
+    class Meta:
+        verbose_name = "Product Activity Event"
+        verbose_name_plural = "Product Activity Events"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["event_type", "created_at"]),
+            models.Index(fields=["product", "event_type", "created_at"]),
+            models.Index(fields=["product", "event_type", "actor_hash", "created_at"]),
+        ]
+
+    product = models.ForeignKey(
+        "products.Product",
+        on_delete=models.CASCADE,
+        related_name="activity_events",
+        db_index=True,
+        verbose_name="Product",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="product_activity_events",
+        verbose_name="User",
+    )
+    event_type = models.CharField(
+        max_length=20,
+        choices=EVENT_TYPE_CHOICES,
+        db_index=True,
+        verbose_name="Event Type",
+    )
+    actor_hash = models.CharField(
+        max_length=64,
+        db_index=True,
+        verbose_name="Actor Fingerprint Hash",
+        help_text="SHA-256 hash used strictly for duplicate-event suppression.",
+    )
+    quantity = models.PositiveSmallIntegerField(
+        default=1,
+        verbose_name="Quantity",
+    )
+
+    def __str__(self):
+        return f"{self.event_type} - {self.product_id} ({self.created_at})"
+
+
+class TrendingProductSetting(BaseModel):
+    """
+    Independent configuration for the homepage 'Trending Products' section.
+    Supports Automatic (activity-weighted), Manual, and Hybrid selection modes.
+    """
+
+    MODE_AUTOMATIC = "automatic"
+    MODE_MANUAL = "manual"
+    MODE_HYBRID = "hybrid"
+
+    SELECTION_MODE_CHOICES = [
+        (MODE_AUTOMATIC, "Automatic (Activity Ranking)"),
+        (MODE_MANUAL, "Manual Selection"),
+        (MODE_HYBRID, "Hybrid (Pinned + Automatic)"),
+    ]
+
+    class Meta:
+        verbose_name = "Trending Products Setting"
+        verbose_name_plural = "Trending Products Settings"
+
+    # Section appearance & visibility
+    title = models.CharField(
+        max_length=200,
+        default="Trending Products",
+        verbose_name="Section Title",
+    )
+    subtitle = models.CharField(
+        max_length=300,
+        default="Discover what dental professionals are shopping for.",
+        blank=True,
+        verbose_name="Section Subtitle",
+    )
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Section Visibility",
+    )
+    display_order = models.PositiveSmallIntegerField(
+        default=2,
+        db_index=True,
+        verbose_name="Display Order",
+    )
+    bg_color = models.CharField(
+        max_length=50,
+        default="#FEF9E7",
+        blank=True,
+        verbose_name="Background Color",
+    )
+    show_badge = models.BooleanField(
+        default=True,
+        verbose_name="Show Trending Badge",
+    )
+    badge_text = models.CharField(
+        max_length=50,
+        default="TRENDING",
+        blank=True,
+        verbose_name="Badge Text",
+    )
+    max_products = models.PositiveSmallIntegerField(
+        default=5,
+        validators=[MinValueValidator(1), MaxValueValidator(60)],
+        verbose_name="Max Products Displayed",
+    )
+    view_all_url = models.CharField(
+        max_length=200,
+        default="/trending",
+        blank=True,
+        verbose_name="View All Link URL",
+    )
+
+    # Selection & ranking settings
+    selection_mode = models.CharField(
+        max_length=20,
+        choices=SELECTION_MODE_CHOICES,
+        default=MODE_AUTOMATIC,
+        db_index=True,
+        verbose_name="Selection Mode",
+    )
+    activity_window_days = models.PositiveSmallIntegerField(
+        default=30,
+        validators=[MinValueValidator(1), MaxValueValidator(365)],
+        verbose_name="Activity Window (Days)",
+    )
+    min_activity_threshold = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(0), MaxValueValidator(10000)],
+        verbose_name="Minimum Activity Threshold",
+    )
+    refresh_interval_minutes = models.PositiveSmallIntegerField(
+        default=60,
+        validators=[MinValueValidator(5), MaxValueValidator(10080)],
+        verbose_name="Ranking Refresh Frequency (Minutes)",
+    )
+    max_pinned_products = models.PositiveSmallIntegerField(
+        default=6,
+        validators=[MinValueValidator(0), MaxValueValidator(30)],
+        verbose_name="Max Pinned Products (Hybrid Mode)",
+    )
+    weight_purchases = models.PositiveSmallIntegerField(
+        default=40,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="Weight: Recent Purchases & Velocity",
+    )
+    weight_cart = models.PositiveSmallIntegerField(
+        default=25,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="Weight: Add-to-Cart Activity",
+    )
+    weight_views = models.PositiveSmallIntegerField(
+        default=20,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="Weight: Product Views",
+    )
+    weight_wishlist = models.PositiveSmallIntegerField(
+        default=15,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="Weight: Wishlist Additions",
+    )
+    exclude_out_of_stock = models.BooleanField(
+        default=True,
+        verbose_name="Exclude Out-of-Stock Products",
+    )
+    last_refreshed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Last Ranking Refresh",
+    )
+
+    def __str__(self):
+        return f"Trending Products Settings ({self.selection_mode}, {'Active' if self.is_active else 'Hidden'})"
+
+    @classmethod
+    def get_settings(cls):
+        instance = cls.objects.first()
+        if not instance:
+            instance = cls.objects.create(
+                title="Trending Products",
+                subtitle="Discover what dental professionals are shopping for.",
+                is_active=True,
+                display_order=2,
+                bg_color="#FEF9E7",
+                show_badge=True,
+                badge_text="TRENDING",
+                max_products=5,
+                view_all_url="/trending",
+                selection_mode=cls.MODE_AUTOMATIC,
+            )
+        return instance
+
+
+class TrendingCuratedProduct(BaseModel):
+    """
+    Stores admin curation rules for Trending Products:
+    - manual: explicitly selected & ordered products in Manual mode
+    - pinned: priority pinned products in Hybrid mode
+    - excluded: products suppressed from Automatic / Hybrid rankings
+    """
+
+    RULE_MANUAL = "manual"
+    RULE_PINNED = "pinned"
+    RULE_EXCLUDED = "excluded"
+
+    RULE_TYPE_CHOICES = [
+        (RULE_MANUAL, "Manual Selection"),
+        (RULE_PINNED, "Hybrid Pinned"),
+        (RULE_EXCLUDED, "Hybrid Excluded"),
+    ]
+
+    class Meta:
+        verbose_name = "Trending Curated Product"
+        verbose_name_plural = "Trending Curated Products"
+        ordering = ["sort_order", "created_at"]
+        unique_together = [("product", "rule_type")]
+
+    product = models.ForeignKey(
+        "products.Product",
+        on_delete=models.CASCADE,
+        related_name="trending_rules",
+        verbose_name="Product",
+    )
+    rule_type = models.CharField(
+        max_length=20,
+        choices=RULE_TYPE_CHOICES,
+        default=RULE_MANUAL,
+        db_index=True,
+        verbose_name="Rule Type",
+    )
+    custom_badge = models.CharField(
+        max_length=50,
+        blank=True,
+        default="",
+        verbose_name="Custom Badge Override",
+    )
+    sort_order = models.PositiveSmallIntegerField(
+        default=0,
+        db_index=True,
+        verbose_name="Sort Order",
+    )
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Is Active",
+    )
+
+    def __str__(self):
+        return f"Trending ({self.rule_type}): {self.product.name} (order: {self.sort_order})"
+
+
+class TrendingProductScore(BaseModel):
+    """
+    Cached backend ranking metrics calculated from genuine customer activity signals.
+    """
+
+    class Meta:
+        verbose_name = "Trending Product Score"
+        verbose_name_plural = "Trending Product Scores"
+        ordering = ["rank", "-score"]
+
+    product = models.OneToOneField(
+        "products.Product",
+        on_delete=models.CASCADE,
+        related_name="trending_score_entry",
+        verbose_name="Product",
+    )
+    score = models.DecimalField(
+        max_digits=10,
+        decimal_places=4,
+        default=Decimal("0.0000"),
+        db_index=True,
+        verbose_name="Weighted Score",
+    )
+    rank = models.PositiveIntegerField(
+        default=0,
+        db_index=True,
+        verbose_name="Calculated Rank",
+    )
+    purchase_count = models.PositiveIntegerField(default=0, verbose_name="Recent Units Purchased")
+    order_count = models.PositiveIntegerField(default=0, verbose_name="Recent Order Count")
+    recent_growth_rate = models.DecimalField(
+        max_digits=8,
+        decimal_places=4,
+        default=Decimal("0.0000"),
+        verbose_name="Recent Sales Growth Rate",
+    )
+    cart_add_count = models.PositiveIntegerField(default=0, verbose_name="Recent Add-to-Cart Count")
+    view_count = models.PositiveIntegerField(default=0, verbose_name="Recent View Count")
+    wishlist_count = models.PositiveIntegerField(default=0, verbose_name="Recent Wishlist Count")
+    raw_activity_total = models.PositiveIntegerField(default=0, verbose_name="Total Activity Signals")
+    window_days = models.PositiveSmallIntegerField(default=30, verbose_name="Activity Window (Days)")
+    calculated_at = models.DateTimeField(default=timezone.now, db_index=True, verbose_name="Calculated At")
+
+    def __str__(self):
+        return f"#{self.rank} {self.product.name} (score={self.score})"
+
+
+# ============================================================
+# 14. Shop by Brand Section Settings
+# ============================================================
+
+class ShopByBrandSetting(BaseModel):
+    """
+    Configuration settings for the homepage 'Shop by Brand' carousel section.
+    Brand selections and ordering reuse the existing HomepageBrand model.
+    """
+
+    class Meta:
+        verbose_name = "Shop by Brand Setting"
+        verbose_name_plural = "Shop by Brand Settings"
+
+    title = models.CharField(
+        max_length=200,
+        default="Shop by Brand",
+        verbose_name="Section Title",
+    )
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Section Visibility",
+    )
+    max_brands = models.PositiveSmallIntegerField(
+        default=14,
+        validators=[MinValueValidator(1), MaxValueValidator(60)],
+        verbose_name="Maximum Displayed Brands",
+    )
+    display_order = models.PositiveSmallIntegerField(
+        default=1,
+        db_index=True,
+        verbose_name="Display Order",
+    )
+    view_all_url = models.CharField(
+        max_length=200,
+        default="/shop-by-brand",
+        blank=True,
+        verbose_name="View All Destination URL",
+    )
+    show_product_count = models.BooleanField(
+        default=True,
+        verbose_name="Show Active Product Count",
+    )
+    bg_color = models.CharField(
+        max_length=50,
+        default="#FAFAF7",
+        blank=True,
+        verbose_name="Section Background Color",
+    )
+
+    def __str__(self):
+        return f"Shop by Brand Settings ({'Visible' if self.is_active else 'Hidden'})"
+
+    @classmethod
+    def get_settings(cls):
+        instance = cls.objects.first()
+        if not instance:
+            instance = cls.objects.create(
+                title="Shop by Brand",
+                is_active=True,
+                max_brands=14,
+                display_order=1,
+                view_all_url="/shop-by-brand",
+                show_product_count=True,
+                bg_color="#FAFAF7",
+            )
+        return instance
+
+
+# ============================================================
+# 15. Most Searched Products Section, Configuration & Search Telemetry
+# ============================================================
+
+class SearchQueryLog(BaseModel):
+    """
+    Anonymized search query telemetry capturing query text, matched product IDs,
+    and timestamp without storing PII. Used to distinguish valid product searches
+    from unmatched keyword noise.
+    """
+
+    SOURCE_SEARCH = "search"
+    SOURCE_SUGGESTIONS = "suggestions"
+
+    SOURCE_CHOICES = [
+        (SOURCE_SEARCH, "Search Results Page"),
+        (SOURCE_SUGGESTIONS, "Header Autocomplete"),
+    ]
+
+    class Meta:
+        verbose_name = "Search Query Log"
+        verbose_name_plural = "Search Query Logs"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["is_product_search", "created_at"]),
+            models.Index(fields=["normalized_query", "actor_hash", "created_at"]),
+        ]
+
+    query_text = models.CharField(
+        max_length=200,
+        verbose_name="Search Query",
+    )
+    normalized_query = models.CharField(
+        max_length=200,
+        db_index=True,
+        verbose_name="Normalized Query",
+    )
+    matched_product_ids = models.JSONField(
+        default=list,
+        blank=True,
+        verbose_name="Matched Product IDs",
+    )
+    matched_count = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Matched Products Count",
+    )
+    is_product_search = models.BooleanField(
+        default=False,
+        db_index=True,
+        verbose_name="Valid Product Search",
+    )
+    source = models.CharField(
+        max_length=20,
+        choices=SOURCE_CHOICES,
+        default=SOURCE_SEARCH,
+        verbose_name="Search Source",
+    )
+    actor_hash = models.CharField(
+        max_length=64,
+        db_index=True,
+        verbose_name="Actor Fingerprint Hash",
+    )
+
+    def __str__(self):
+        return f"'{self.normalized_query}' ({self.matched_count} match(es))"
+
+
+class ProductSearchEvent(BaseModel):
+    """
+    Product-level customer search activity signal linked directly to real products.
+    Supports bot filtering and cooldown deduplication per actor and query.
+    """
+
+    EVENT_IMPRESSION = "search_impression"
+    EVENT_CLICK = "search_click"
+    EVENT_VISIT = "search_visit"
+
+    EVENT_TYPE_CHOICES = [
+        (EVENT_IMPRESSION, "Search Result Appearance"),
+        (EVENT_CLICK, "Click From Search Results"),
+        (EVENT_VISIT, "Post-Search Visit / Selection"),
+    ]
+
+    class Meta:
+        verbose_name = "Product Search Event"
+        verbose_name_plural = "Product Search Events"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["event_type", "created_at"]),
+            models.Index(fields=["product", "event_type", "created_at"]),
+            models.Index(fields=["product", "event_type", "actor_hash", "normalized_query", "created_at"]),
+        ]
+
+    product = models.ForeignKey(
+        "products.Product",
+        on_delete=models.CASCADE,
+        related_name="search_events",
+        db_index=True,
+        verbose_name="Product",
+    )
+    query_text = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        verbose_name="Search Query",
+    )
+    normalized_query = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        db_index=True,
+        verbose_name="Normalized Query",
+    )
+    event_type = models.CharField(
+        max_length=24,
+        choices=EVENT_TYPE_CHOICES,
+        db_index=True,
+        verbose_name="Event Type",
+    )
+    result_rank = models.PositiveSmallIntegerField(
+        default=0,
+        verbose_name="Search Result Rank",
+    )
+    actor_hash = models.CharField(
+        max_length=64,
+        db_index=True,
+        verbose_name="Actor Fingerprint Hash",
+    )
+
+    def __str__(self):
+        return f"{self.event_type} - {self.product_id} ({self.normalized_query})"
+
+
+class MostSearchedProductSetting(BaseModel):
+    """
+    Independent configuration for the homepage 'Most Searched Products' section.
+    Supports Automatic (real search analytics), Manual, and Hybrid selection modes.
+    """
+
+    MODE_AUTOMATIC = "automatic"
+    MODE_MANUAL = "manual"
+    MODE_HYBRID = "hybrid"
+
+    SELECTION_MODE_CHOICES = [
+        (MODE_AUTOMATIC, "Automatic (Search Analytics Ranking)"),
+        (MODE_MANUAL, "Manual Selection"),
+        (MODE_HYBRID, "Hybrid (Pinned + Automatic)"),
+    ]
+
+    class Meta:
+        verbose_name = "Most Searched Products Setting"
+        verbose_name_plural = "Most Searched Products Settings"
+
+    title = models.CharField(
+        max_length=200,
+        default="Most Searched Products",
+        verbose_name="Section Title",
+    )
+    subtitle = models.CharField(
+        max_length=300,
+        default="Discover the dental products professionals are searching for.",
+        blank=True,
+        verbose_name="Section Subtitle",
+    )
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Section Visibility",
+    )
+    display_order = models.PositiveSmallIntegerField(
+        default=1,
+        db_index=True,
+        verbose_name="Display Order (1 = Directly below Trending Products)",
+    )
+    bg_color = models.CharField(
+        max_length=50,
+        default="#FEF9E7",
+        blank=True,
+        verbose_name="Background Color",
+    )
+    show_badge = models.BooleanField(
+        default=True,
+        verbose_name="Show Most Searched Badge",
+    )
+    badge_text = models.CharField(
+        max_length=50,
+        default="MOST SEARCHED",
+        blank=True,
+        verbose_name="Badge Text",
+    )
+    max_products = models.PositiveSmallIntegerField(
+        default=12,
+        validators=[MinValueValidator(1), MaxValueValidator(60)],
+        verbose_name="Max Products Displayed",
+    )
+    view_all_url = models.CharField(
+        max_length=200,
+        default="/most-searched",
+        blank=True,
+        verbose_name="View All Link URL",
+    )
+
+    # Selection & ranking configuration
+    selection_mode = models.CharField(
+        max_length=20,
+        choices=SELECTION_MODE_CHOICES,
+        default=MODE_AUTOMATIC,
+        db_index=True,
+        verbose_name="Selection Mode",
+    )
+    activity_window_days = models.PositiveSmallIntegerField(
+        default=30,
+        validators=[MinValueValidator(1), MaxValueValidator(365)],
+        verbose_name="Activity Window (Days)",
+    )
+    min_search_threshold = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(0), MaxValueValidator(10000)],
+        verbose_name="Minimum Search Activity Threshold",
+    )
+    refresh_interval_minutes = models.PositiveSmallIntegerField(
+        default=60,
+        validators=[MinValueValidator(5), MaxValueValidator(10080)],
+        verbose_name="Ranking Refresh Frequency (Minutes)",
+    )
+    max_pinned_products = models.PositiveSmallIntegerField(
+        default=6,
+        validators=[MinValueValidator(0), MaxValueValidator(30)],
+        verbose_name="Max Pinned Products (Hybrid Mode)",
+    )
+    weight_impressions = models.PositiveSmallIntegerField(
+        default=30,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="Weight: Search Result Appearances",
+    )
+    weight_clicks = models.PositiveSmallIntegerField(
+        default=45,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="Weight: Product Clicks From Search",
+    )
+    weight_visits = models.PositiveSmallIntegerField(
+        default=25,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="Weight: Post-Search Selections / Visits",
+    )
+    exclude_out_of_stock = models.BooleanField(
+        default=True,
+        verbose_name="Exclude Out-of-Stock Products",
+    )
+    last_refreshed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Last Ranking Refresh",
+    )
+
+    def __str__(self):
+        return f"Most Searched Products ({self.selection_mode}, {'Active' if self.is_active else 'Hidden'})"
+
+    @classmethod
+    def get_settings(cls):
+        instance = cls.objects.first()
+        if not instance:
+            instance = cls.objects.create(
+                title="Most Searched Products",
+                subtitle="Discover the dental products professionals are searching for.",
+                is_active=True,
+                display_order=1,
+                bg_color="#FEF9E7",
+                show_badge=True,
+                badge_text="MOST SEARCHED",
+                max_products=12,
+                view_all_url="/most-searched",
+                selection_mode=cls.MODE_AUTOMATIC,
+            )
+        return instance
+
+
+class MostSearchedCuratedProduct(BaseModel):
+    """
+    Stores admin curation rules for Most Searched Products:
+    - manual: explicitly selected & ordered products in Manual mode
+    - pinned: priority pinned products in Hybrid mode
+    - excluded: products suppressed from Automatic / Hybrid rankings
+    """
+
+    RULE_MANUAL = "manual"
+    RULE_PINNED = "pinned"
+    RULE_EXCLUDED = "excluded"
+
+    RULE_TYPE_CHOICES = [
+        (RULE_MANUAL, "Manual Selection"),
+        (RULE_PINNED, "Hybrid Pinned"),
+        (RULE_EXCLUDED, "Hybrid Excluded"),
+    ]
+
+    class Meta:
+        verbose_name = "Most Searched Curated Product"
+        verbose_name_plural = "Most Searched Curated Products"
+        ordering = ["sort_order", "created_at"]
+        unique_together = [("product", "rule_type")]
+
+    product = models.ForeignKey(
+        "products.Product",
+        on_delete=models.CASCADE,
+        related_name="most_searched_rules",
+        verbose_name="Product",
+    )
+    rule_type = models.CharField(
+        max_length=20,
+        choices=RULE_TYPE_CHOICES,
+        default=RULE_MANUAL,
+        db_index=True,
+        verbose_name="Rule Type",
+    )
+    custom_badge = models.CharField(
+        max_length=50,
+        blank=True,
+        default="",
+        verbose_name="Custom Badge Override",
+    )
+    sort_order = models.PositiveSmallIntegerField(
+        default=0,
+        db_index=True,
+        verbose_name="Sort Order",
+    )
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Is Active",
+    )
+
+    def __str__(self):
+        return f"Most Searched ({self.rule_type}): {self.product.name} (order: {self.sort_order})"
+
+
+class MostSearchedProductScore(BaseModel):
+    """
+    Cached backend ranking metrics calculated from genuine search telemetry.
+    """
+
+    class Meta:
+        verbose_name = "Most Searched Product Score"
+        verbose_name_plural = "Most Searched Product Scores"
+        ordering = ["rank", "-score"]
+
+    product = models.OneToOneField(
+        "products.Product",
+        on_delete=models.CASCADE,
+        related_name="most_searched_score_entry",
+        verbose_name="Product",
+    )
+    score = models.DecimalField(
+        max_digits=10,
+        decimal_places=4,
+        default=Decimal("0.0000"),
+        db_index=True,
+        verbose_name="Weighted Search Score",
+    )
+    rank = models.PositiveIntegerField(
+        default=0,
+        db_index=True,
+        verbose_name="Calculated Rank",
+    )
+    impression_count = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Search Result Appearances",
+    )
+    search_click_count = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Clicks From Search Results",
+    )
+    search_visit_count = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Post-Search Visits / Selections",
+    )
+    distinct_query_count = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Distinct Matching Queries",
+    )
+    raw_activity_total = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Total Search Interactions",
+    )
+    window_days = models.PositiveSmallIntegerField(
+        default=30,
+        verbose_name="Activity Window (Days)",
+    )
+    calculated_at = models.DateTimeField(
+        default=timezone.now,
+        db_index=True,
+        verbose_name="Calculated At",
+    )
+
+    def __str__(self):
+        return f"#{self.rank} {self.product.name} (search score={self.score})"
 
 
 
+
+
+
+
+
+
+class HomepageComboSettings(models.Model):
+    enabled = models.BooleanField(default=True)
+    limit = models.PositiveSmallIntegerField(default=8)
+    # Null uses the combo catalog's Featured flag. An empty list is an empty manual selection.
+    combo_ids = models.JSONField(null=True, default=None, blank=True)
+
+
+class CustomProductSection(BaseModel):
+    class Background(models.TextChoices):
+        GREEN = "#F6FCF7", "Very light green"
+        TEAL = "#E8F5F4", "Light teal"
+        WHITE = "#FFFFFF", "White"
+        YELLOW = "#FEF9E7", "Light yellow"
+
+    class Placement(models.TextChoices):
+        OFFERS = "daily-offers", "After Daily Offers"
+        ARRIVALS = "new-arrivals", "After New Arrivals"
+        SHOWCASES = "showcases", "After Special Offers"
+        END = "end", "Before Why Shop With Us"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+
+    title = models.CharField(max_length=160)
+    subtitle = models.CharField(max_length=280, blank=True)
+    slug = models.SlugField(max_length=180, unique=True)
+    background_color = models.CharField(max_length=7, choices=Background.choices, default=Background.WHITE)
+    is_enabled = models.BooleanField(default=True)
+    status = models.CharField(max_length=9, choices=Status.choices, default=Status.DRAFT)
+    placement = models.CharField(max_length=12, choices=Placement.choices, default=Placement.SHOWCASES)
+    display_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["display_order", "created_at", "pk"]
+
+
+class CustomProductSectionProduct(models.Model):
+    section = models.ForeignKey(CustomProductSection, on_delete=models.CASCADE, related_name="selections")
+    product = models.ForeignKey("products.Product", on_delete=models.CASCADE)
+    display_order = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["display_order", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["section", "product"], name="homepage_custom_section_unique_product"),
+        ]
+        indexes = [models.Index(fields=["section", "display_order"], name="homepage_custom_product_order")]

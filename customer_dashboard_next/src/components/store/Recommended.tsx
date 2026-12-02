@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyProductRating } from '@/components/store/EmptyProductRating';
 import React, { useState, useEffect } from 'react';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Pagination, Navigation, Autoplay } from 'swiper/modules';
@@ -189,8 +190,9 @@ const Recommended: React.FC<RecommendedProps> = ({
           loop={displayProducts.length >= 10}
           spaceBetween={20}
           breakpoints={{
-            0: { slidesPerView: 1.2, spaceBetween: 14 },
-            480: { slidesPerView: 2, spaceBetween: 16 },
+            0: { slidesPerView: 1.8, spaceBetween: 10 },
+            480: { slidesPerView: 2.3, spaceBetween: 12 },
+            640: { slidesPerView: 3.2, spaceBetween: 14 },
             768: { slidesPerView: 3, spaceBetween: 18 },
             1024: { slidesPerView: 4, spaceBetween: 20 },
             1280: { slidesPerView: 5, spaceBetween: 20 },
@@ -201,15 +203,15 @@ const Recommended: React.FC<RecommendedProps> = ({
             <SwiperSlide key={`${prod.id}-${idx}`} className="h-auto">
               <div 
                 onClick={() => onProductClick(prod.id)}
-                className="group relative bg-white rounded-[28px] p-3.5 border border-slate-200/60 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_36px_rgba(0,95,99,0.12)] hover:border-[#006670]/30 transition-all duration-300 cursor-pointer flex flex-col justify-between h-full select-none"
+                className="group relative bg-white rounded-xl p-2.5 md:rounded-[28px] md:p-3.5 border border-slate-200/60 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_36px_rgba(0,95,99,0.12)] hover:border-[#006670]/30 transition-all duration-300 cursor-pointer flex flex-col justify-between h-full select-none"
               >
                 {/* Image Container */}
-                <div className="relative w-full aspect-[4/3.6] sm:h-[210px] rounded-[22px] overflow-hidden bg-slate-50 flex items-center justify-center mb-3.5">
+                <div className="relative w-full aspect-[5/4] md:aspect-[4/3.6] md:h-[210px] rounded-lg md:rounded-[22px] overflow-hidden bg-slate-50 flex items-center justify-center mb-2 md:mb-3.5">
                   {prod.image ? (
                     <img 
                       src={prod.image} 
                       alt={prod.title} 
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      className="w-full h-full object-contain md:object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center bg-slate-100/80 text-slate-400 gap-1.5 p-4">
@@ -247,13 +249,13 @@ const Recommended: React.FC<RecommendedProps> = ({
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1 font-sans">
                       {prod.manufacturer}
                     </span>
-                    <h3 className="text-[14px] font-extrabold text-[#0B1D26] tracking-tight truncate mb-2 font-sans" title={prod.title}>
+                    <h3 className="text-xs md:text-[14px] font-extrabold text-[#0B1D26] tracking-tight truncate mb-1.5 md:mb-2 font-sans" title={prod.title}>
                       {prod.title}
                     </h3>
                     
                     {/* Star Ratings (Render only if real reviews exist) */}
                     {prod.rating && prod.reviews && prod.reviews > 0 ? (
-                      <div className="flex items-center gap-1 mb-3">
+                      <div className="flex items-center gap-1 mb-2 md:mb-3">
                         <div className="flex items-center text-amber-400 gap-0.5">
                           {[...Array(Math.min(5, Math.round(prod.rating)))].map((_, i) => (
                             <Star 
@@ -267,7 +269,7 @@ const Recommended: React.FC<RecommendedProps> = ({
                         </span>
                       </div>
                     ) : (
-                      <div className="mb-2" />
+                      <EmptyProductRating className="mb-2" />
                     )}
                   </div>
 

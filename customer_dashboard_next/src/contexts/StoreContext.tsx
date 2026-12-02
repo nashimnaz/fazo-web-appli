@@ -382,6 +382,15 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       }
       return [...prev, { ...item, qty: item.qty || 1 }];
     });
+    if (!isAuthenticated && item.id) {
+      api
+        .post('homepage/trending/track/', {
+          product_id: item.id,
+          event_type: 'cart_add',
+          quantity: item.qty || 1,
+        })
+        .catch(() => {});
+    }
     showToast('Added to Cart');
   };
 
@@ -390,6 +399,15 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (prev.some((w) => w.id === item.id)) return prev;
       return [...prev, { ...item, qty: 1 }];
     });
+    if (!isAuthenticated && item.id) {
+      api
+        .post('homepage/trending/track/', {
+          product_id: item.id,
+          event_type: 'wishlist_add',
+          quantity: 1,
+        })
+        .catch(() => {});
+    }
     showToast('Added to Wishlist');
   };
 

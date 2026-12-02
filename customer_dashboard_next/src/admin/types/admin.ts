@@ -277,6 +277,7 @@ export interface Brand {
   slug: string;
   logo: string | null;
   logo_url?: string | null;
+  product_count?: number;
   description?: string;
   country_of_origin: string;
   support_email: string;
@@ -438,9 +439,24 @@ export interface HomepageBrand {
   brand: string;
   brand_name: string;
   brand_slug: string;
+  brand_is_active?: boolean;
+  product_count?: number;
   logo_url: string | null;
   sort_order: number;
   is_visible: boolean;
+}
+
+export interface ShopByBrandSetting {
+  id: string;
+  title: string;
+  is_active: boolean;
+  max_brands: number;
+  display_order: number;
+  view_all_url: string;
+  show_product_count: boolean;
+  bg_color?: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface BestSeller {
@@ -856,4 +872,339 @@ export interface BrandDeal {
   created_at?: string;
   updated_at?: string;
 }
+
+export interface NewArrivalSetting {
+  id: string;
+  title: string;
+  subtitle: string;
+  is_active: boolean;
+  bg_color: string;
+  show_badge: boolean;
+  badge_text: string;
+  max_products: number;
+  view_all_url: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface NewArrivalProductItem {
+  id: string;
+  product: string;
+  product_id?: string;
+  product_slug: string;
+  product_name: string;
+  product_sku: string;
+  product_image: string | null;
+  brand_name?: string;
+  category_name?: string;
+  category_slug?: string;
+  short_description?: string;
+  pricing?: {
+    mrp: number;
+    selling_price: number;
+    offer_price?: number | null;
+    effective_price: number;
+    discount_percentage?: number | null;
+  };
+  inventory?: {
+    stock_status?: string;
+    current_stock?: number;
+    available_stock?: number;
+  };
+  average_rating?: number;
+  total_reviews?: number;
+  sort_order: number;
+  is_active: boolean;
+  custom_badge?: string;
+  created_at?: string;
+}
+
+export interface WebinarBannerSetting {
+  id: string;
+  is_section_enabled: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface WebinarBannerItem {
+  id: string;
+  desktop_image_url: string | null;
+  mobile_image_url: string | null;
+  destination_url: string;
+  placement: 'carousel' | 'below';
+  status: 'draft' | 'published';
+  is_active: boolean;
+  sort_order: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type TrendingSelectionMode = 'automatic' | 'manual' | 'hybrid';
+export type TrendingRuleType = 'manual' | 'pinned' | 'excluded';
+
+export interface TrendingProductSetting {
+  id: string;
+  title: string;
+  subtitle: string;
+  is_active: boolean;
+  display_order: number;
+  bg_color: string;
+  show_badge: boolean;
+  badge_text: string;
+  max_products: number;
+  view_all_url: string;
+  selection_mode: TrendingSelectionMode;
+  activity_window_days: number;
+  min_activity_threshold: number;
+  refresh_interval_minutes: number;
+  max_pinned_products: number;
+  weight_purchases: number;
+  weight_cart: number;
+  weight_views: number;
+  weight_wishlist: number;
+  exclude_out_of_stock: boolean;
+  last_refreshed_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface TrendingCuratedProductItem {
+  id: string;
+  product: string;
+  product_id?: string;
+  product_slug: string;
+  product_name: string;
+  product_sku: string;
+  product_status?: string;
+  product_image: string | null;
+  brand_name?: string;
+  category_name?: string;
+  category_slug?: string;
+  short_description?: string;
+  pricing?: {
+    mrp: number;
+    selling_price: number;
+    offer_price?: number | null;
+    effective_price: number;
+    discount_percentage?: number | null;
+  };
+  inventory?: {
+    stock_status?: string;
+    current_stock?: number;
+    available_stock?: number;
+  };
+  average_rating?: number;
+  total_reviews?: number;
+  rule_type: TrendingRuleType;
+  sort_order: number;
+  is_active: boolean;
+  custom_badge?: string;
+  created_at?: string;
+}
+
+export interface TrendingProductScoreItem {
+  id: string;
+  product_id: string;
+  product_slug: string;
+  product_name: string;
+  product_sku: string;
+  product_image: string | null;
+  brand_name?: string;
+  pricing?: {
+    mrp: number;
+    selling_price: number;
+    effective_price: number;
+    discount_percentage?: number | null;
+  };
+  inventory?: {
+    stock_status?: string;
+    current_stock?: number;
+    available_stock?: number;
+  };
+  rank: number;
+  score: string;
+  purchase_count: number;
+  order_count: number;
+  recent_growth_rate: string;
+  cart_add_count: number;
+  view_count: number;
+  wishlist_count: number;
+  raw_activity_total: number;
+  window_days: number;
+  calculated_at: string;
+}
+
+export interface TrendingPreviewProductItem {
+  id: string;
+  product: string;
+  product_id?: string;
+  product_slug: string;
+  product_name: string;
+  product_sku?: string;
+  product_image?: string | null;
+  brand_name?: string;
+  category_name?: string;
+  category_slug?: string;
+  short_description?: string;
+  pricing?: {
+    mrp: number;
+    selling_price: number;
+    offer_price?: number | null;
+    effective_price: number;
+    discount_percentage?: number | null;
+  };
+  inventory?: {
+    stock_status?: string;
+    current_stock?: number;
+    available_stock?: number;
+  };
+  average_rating?: number | string;
+  total_reviews?: number;
+  custom_badge?: string;
+  source?: 'manual' | 'pinned' | 'automatic';
+  trending_score?: string | null;
+  trending_rank?: number | null;
+}
+
+export type MostSearchedSelectionMode = 'automatic' | 'manual' | 'hybrid';
+export type MostSearchedRuleType = 'manual' | 'pinned' | 'excluded';
+
+export interface MostSearchedProductSetting {
+  id: string;
+  title: string;
+  subtitle: string;
+  is_active: boolean;
+  display_order: number;
+  bg_color: string;
+  show_badge: boolean;
+  badge_text: string;
+  max_products: number;
+  view_all_url: string;
+  selection_mode: MostSearchedSelectionMode;
+  activity_window_days: number;
+  min_search_threshold: number;
+  refresh_interval_minutes: number;
+  max_pinned_products: number;
+  weight_impressions: number;
+  weight_clicks: number;
+  weight_visits: number;
+  exclude_out_of_stock: boolean;
+  last_refreshed_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface MostSearchedCuratedProductItem {
+  id: string;
+  product: string;
+  product_id?: string;
+  product_slug: string;
+  product_name: string;
+  product_sku: string;
+  product_status?: string;
+  product_image: string | null;
+  brand_name?: string;
+  category_name?: string;
+  category_slug?: string;
+  short_description?: string;
+  pricing?: {
+    mrp: number;
+    selling_price: number;
+    offer_price?: number | null;
+    effective_price: number;
+    discount_percentage?: number | null;
+  };
+  inventory?: {
+    stock_status?: string;
+    current_stock?: number;
+    available_stock?: number;
+  };
+  average_rating?: number;
+  total_reviews?: number;
+  rule_type: MostSearchedRuleType;
+  sort_order: number;
+  is_active: boolean;
+  custom_badge?: string;
+  created_at?: string;
+}
+
+export interface MostSearchedAnalyticsScoreItem {
+  id: string;
+  product_id: string;
+  product_slug: string;
+  product_name: string;
+  product_sku: string;
+  product_image: string | null;
+  brand_name?: string;
+  pricing?: {
+    mrp: number;
+    selling_price: number;
+    effective_price: number;
+    discount_percentage?: number | null;
+  };
+  inventory?: {
+    stock_status?: string;
+    current_stock?: number;
+    available_stock?: number;
+  };
+  rank: number;
+  score: string;
+  impression_count: number;
+  search_click_count: number;
+  search_visit_count: number;
+  distinct_query_count: number;
+  raw_activity_total: number;
+  click_through_rate: number;
+  window_days: number;
+  calculated_at: string;
+}
+
+export interface MostSearchedQuerySummaryItem {
+  query: string;
+  search_count: number;
+}
+
+export interface MostSearchedAnalyticsResponse {
+  last_refreshed_at: string | null;
+  activity_window_days: number;
+  total_search_events: number;
+  total_search_queries: number;
+  insufficient_data: boolean;
+  scores: MostSearchedAnalyticsScoreItem[];
+  top_queries: MostSearchedQuerySummaryItem[];
+}
+
+export interface MostSearchedPreviewProductItem {
+  id: string;
+  product: string;
+  product_id?: string;
+  product_slug: string;
+  product_name: string;
+  product_sku?: string;
+  product_image?: string | null;
+  brand_name?: string;
+  category_name?: string;
+  category_slug?: string;
+  short_description?: string;
+  pricing?: {
+    mrp: number;
+    selling_price: number;
+    offer_price?: number | null;
+    effective_price: number;
+    discount_percentage?: number | null;
+  };
+  inventory?: {
+    stock_status?: string;
+    current_stock?: number;
+    available_stock?: number;
+  };
+  average_rating?: number | string;
+  total_reviews?: number;
+  custom_badge?: string;
+  source?: 'manual' | 'pinned' | 'automatic';
+  search_score?: string | null;
+  search_rank?: number | null;
+}
+
+
 

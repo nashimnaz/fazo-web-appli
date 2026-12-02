@@ -1026,4 +1026,263 @@ export const universalBannerService = {
   },
 };
 
+export const newArrivalsService = {
+  async getSettings(): Promise<ServiceResponse<import('../types/admin').NewArrivalSetting>> {
+    const res = await api.get('homepage/new-arrivals/settings/');
+    return res.data;
+  },
+  async updateSettings(data: Partial<import('../types/admin').NewArrivalSetting>): Promise<ServiceResponse<import('../types/admin').NewArrivalSetting>> {
+    const res = await api.patch('homepage/new-arrivals/settings/', data);
+    return res.data;
+  },
+  async getProducts(): Promise<ServiceResponse<import('../types/admin').NewArrivalProductItem[]>> {
+    const res = await api.get('homepage/new-arrivals/products/');
+    return res.data;
+  },
+  async addProduct(data: { product: string; sort_order?: number; custom_badge?: string; is_active?: boolean }): Promise<ServiceResponse<import('../types/admin').NewArrivalProductItem>> {
+    const res = await api.post('homepage/new-arrivals/products/', data);
+    return res.data;
+  },
+  async bulkAddProducts(productIds: string[]): Promise<ServiceResponse<void>> {
+    const res = await api.post('homepage/new-arrivals/products/bulk_add/', { product_ids: productIds });
+    return res.data;
+  },
+  async updateProduct(id: string, data: Partial<import('../types/admin').NewArrivalProductItem>): Promise<ServiceResponse<import('../types/admin').NewArrivalProductItem>> {
+    const res = await api.patch(`homepage/new-arrivals/products/${id}/`, data);
+    return res.data;
+  },
+  async deleteProduct(id: string): Promise<ServiceResponse<void>> {
+    const res = await api.delete(`homepage/new-arrivals/products/${id}/`);
+    return res.data;
+  },
+  async reorderProducts(order: { id: string; sort_order: number }[]): Promise<ServiceResponse<void>> {
+    const res = await api.patch('homepage/new-arrivals/products/reorder/', order);
+    return res.data;
+  },
+};
+
+export const webinarBannersService = {
+  async getSettings(): Promise<ServiceResponse<import('../types/admin').WebinarBannerSetting>> {
+    const res = await api.get('homepage/webinar-banners/settings/');
+    return res.data;
+  },
+  async updateSettings(data: Partial<import('../types/admin').WebinarBannerSetting>): Promise<ServiceResponse<import('../types/admin').WebinarBannerSetting>> {
+    const res = await api.patch('homepage/webinar-banners/settings/', data);
+    return res.data;
+  },
+  async getBanners(): Promise<ServiceResponse<import('../types/admin').WebinarBannerItem[]>> {
+    const res = await api.get('homepage/webinar-banners/items/');
+    return res.data;
+  },
+  async createBanner(data: FormData): Promise<ServiceResponse<import('../types/admin').WebinarBannerItem>> {
+    const res = await api.post('homepage/webinar-banners/items/', data);
+    return res.data;
+  },
+  async updateBanner(id: string, data: FormData | Record<string, any>): Promise<ServiceResponse<import('../types/admin').WebinarBannerItem>> {
+    const res = await api.patch(`homepage/webinar-banners/items/${id}/`, data);
+    return res.data;
+  },
+  async deleteBanner(id: string): Promise<ServiceResponse<void>> {
+    const res = await api.delete(`homepage/webinar-banners/items/${id}/`);
+    return res.data;
+  },
+  async reorderBanners(order: { id: string; sort_order: number }[]): Promise<ServiceResponse<void>> {
+    const res = await api.patch('homepage/webinar-banners/items/reorder/', order);
+    return res.data;
+  },
+};
+
+export const trendingProductsService = {
+  async getSettings(): Promise<ServiceResponse<import('../types/admin').TrendingProductSetting>> {
+    const res = await api.get('homepage/trending/settings/');
+    return res.data;
+  },
+  async updateSettings(
+    data: Partial<import('../types/admin').TrendingProductSetting>
+  ): Promise<ServiceResponse<import('../types/admin').TrendingProductSetting>> {
+    const res = await api.patch('homepage/trending/settings/', data);
+    return res.data;
+  },
+  async getItems(
+    ruleType?: import('../types/admin').TrendingRuleType
+  ): Promise<ServiceResponse<import('../types/admin').TrendingCuratedProductItem[]>> {
+    const res = await api.get('homepage/trending/items/', {
+      params: ruleType ? { rule_type: ruleType } : undefined,
+    });
+    return res.data;
+  },
+  async bulkAddItems(
+    productIds: string[],
+    ruleType: import('../types/admin').TrendingRuleType
+  ): Promise<ServiceResponse<void>> {
+    const res = await api.post('homepage/trending/items/bulk_add/', {
+      product_ids: productIds,
+      rule_type: ruleType,
+    });
+    return res.data;
+  },
+  async updateItem(
+    id: string,
+    data: Partial<import('../types/admin').TrendingCuratedProductItem>
+  ): Promise<ServiceResponse<import('../types/admin').TrendingCuratedProductItem>> {
+    const res = await api.patch(`homepage/trending/items/${id}/`, data);
+    return res.data;
+  },
+  async deleteItem(id: string): Promise<ServiceResponse<void>> {
+    const res = await api.delete(`homepage/trending/items/${id}/`);
+    return res.data;
+  },
+  async reorderItems(order: { id: string; sort_order: number }[]): Promise<ServiceResponse<void>> {
+    const res = await api.patch('homepage/trending/items/reorder/', order);
+    return res.data;
+  },
+  async refreshRankings(): Promise<
+    ServiceResponse<{
+      ranked_count: number;
+      last_refreshed_at: string;
+      settings: import('../types/admin').TrendingProductSetting;
+      products: import('../types/admin').TrendingPreviewProductItem[];
+    }>
+  > {
+    const res = await api.post('homepage/trending/refresh/');
+    return res.data;
+  },
+  async getScores(): Promise<
+    ServiceResponse<{
+      last_refreshed_at: string | null;
+      scores: import('../types/admin').TrendingProductScoreItem[];
+    }>
+  > {
+    const res = await api.get('homepage/trending/scores/');
+    return res.data;
+  },
+  async getPreview(): Promise<
+    ServiceResponse<{
+      settings: import('../types/admin').TrendingProductSetting;
+      products: import('../types/admin').TrendingPreviewProductItem[];
+    }>
+  > {
+    const res = await api.get('homepage/trending/preview/');
+    return res.data;
+  },
+};
+
+export const shopByBrandService = {
+  async getSettings(): Promise<ServiceResponse<import('../types/admin').ShopByBrandSetting>> {
+    const res = await api.get('homepage/shop-by-brand/settings/');
+    return res.data;
+  },
+  async updateSettings(
+    data: Partial<import('../types/admin').ShopByBrandSetting>
+  ): Promise<ServiceResponse<import('../types/admin').ShopByBrandSetting>> {
+    const res = await api.patch('homepage/shop-by-brand/settings/', data);
+    return res.data;
+  },
+  async getSelectedBrands(): Promise<ServiceResponse<import('../types/admin').HomepageBrand[]>> {
+    const res = await api.get('homepage/brands/');
+    return res.data;
+  },
+  async bulkAddBrands(brandIds: string[]): Promise<ServiceResponse<void>> {
+    const res = await api.post('homepage/brands/bulk_add/', { brand_ids: brandIds });
+    return res.data;
+  },
+  async updateBrand(
+    id: string,
+    data: FormData | Record<string, any>
+  ): Promise<ServiceResponse<import('../types/admin').HomepageBrand>> {
+    const res = await api.patch(`homepage/brands/${id}/`, data);
+    return res.data;
+  },
+  async removeBrand(id: string): Promise<ServiceResponse<void>> {
+    const res = await api.delete(`homepage/brands/${id}/`);
+    return res.data;
+  },
+  async reorderBrands(order: { id: string; sort_order: number }[]): Promise<ServiceResponse<void>> {
+    const res = await api.patch('homepage/brands/reorder/', order);
+    return res.data;
+  },
+  async getPreview(): Promise<
+    ServiceResponse<{
+      settings: import('../types/admin').ShopByBrandSetting;
+      brands: import('../types/admin').HomepageBrand[];
+    }>
+  > {
+    const res = await api.get('homepage/shop-by-brand/preview/');
+    return res.data;
+  },
+};
+
+export const mostSearchedProductsService = {
+  async getSettings(): Promise<ServiceResponse<import('../types/admin').MostSearchedProductSetting>> {
+    const res = await api.get('homepage/most-searched/settings/');
+    return res.data;
+  },
+  async updateSettings(
+    data: Partial<import('../types/admin').MostSearchedProductSetting>
+  ): Promise<ServiceResponse<import('../types/admin').MostSearchedProductSetting>> {
+    const res = await api.patch('homepage/most-searched/settings/', data);
+    return res.data;
+  },
+  async getItems(
+    ruleType?: import('../types/admin').MostSearchedRuleType
+  ): Promise<ServiceResponse<import('../types/admin').MostSearchedCuratedProductItem[]>> {
+    const res = await api.get('homepage/most-searched/items/', {
+      params: ruleType ? { rule_type: ruleType } : undefined,
+    });
+    return res.data;
+  },
+  async bulkAddItems(
+    productIds: string[],
+    ruleType: import('../types/admin').MostSearchedRuleType
+  ): Promise<ServiceResponse<void>> {
+    const res = await api.post('homepage/most-searched/items/bulk_add/', {
+      product_ids: productIds,
+      rule_type: ruleType,
+    });
+    return res.data;
+  },
+  async updateItem(
+    id: string,
+    data: Partial<import('../types/admin').MostSearchedCuratedProductItem>
+  ): Promise<ServiceResponse<import('../types/admin').MostSearchedCuratedProductItem>> {
+    const res = await api.patch(`homepage/most-searched/items/${id}/`, data);
+    return res.data;
+  },
+  async deleteItem(id: string): Promise<ServiceResponse<void>> {
+    const res = await api.delete(`homepage/most-searched/items/${id}/`);
+    return res.data;
+  },
+  async reorderItems(order: { id: string; sort_order: number }[]): Promise<ServiceResponse<void>> {
+    const res = await api.patch('homepage/most-searched/items/reorder/', order);
+    return res.data;
+  },
+  async refreshRankings(): Promise<
+    ServiceResponse<{
+      ranked_count: number;
+      last_refreshed_at: string;
+      settings: import('../types/admin').MostSearchedProductSetting;
+      products: import('../types/admin').MostSearchedPreviewProductItem[];
+    }>
+  > {
+    const res = await api.post('homepage/most-searched/refresh/');
+    return res.data;
+  },
+  async getAnalytics(): Promise<
+    ServiceResponse<import('../types/admin').MostSearchedAnalyticsResponse>
+  > {
+    const res = await api.get('homepage/most-searched/analytics/');
+    return res.data;
+  },
+  async getPreview(): Promise<
+    ServiceResponse<{
+      settings: import('../types/admin').MostSearchedProductSetting;
+      products: import('../types/admin').MostSearchedPreviewProductItem[];
+    }>
+  > {
+    const res = await api.get('homepage/most-searched/preview/');
+    return res.data;
+  },
+};
+
+
 

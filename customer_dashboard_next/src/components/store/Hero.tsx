@@ -100,7 +100,7 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner }) => {
 
   const renderPromoContent = () => (
     <>
-      {promoBanner.title && (
+      {promoBanner?.title && (
         <span
           className="text-[9px] md:text-[11px] font-bold tracking-widest uppercase mb-0.5 font-sans"
           style={{ color: promoBanner.tagline_color || '#BFE8E8' }}
@@ -108,7 +108,7 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner }) => {
           {promoBanner.title}
         </span>
       )}
-      {promoBanner.subtitle && (
+      {promoBanner?.subtitle && (
         <span
           className="text-[11px] md:text-[14px] font-extrabold tracking-wide uppercase font-sans"
           style={{ color: promoBanner.text_color || '#FFFFFF' }}

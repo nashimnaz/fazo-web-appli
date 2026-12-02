@@ -5,8 +5,7 @@ import {
   Plus, Trash2, Edit2, Copy, GripVertical, Eye, EyeOff, X, Save,
   Award, Search, Calendar, CheckCircle2, AlertCircle, Clock,
   ExternalLink, Sparkles, Image as ImageIcon, ChevronRight,
-  ArrowRight, ShieldCheck, Tag, Percent, RefreshCw, Palette,
-  Monitor, Smartphone
+  Tag, Percent, RefreshCw, Palette
 } from 'lucide-react';
 import { brandDealsService, adminService } from '../../services/adminService';
 import { useAdmin } from '../../contexts/AdminContext';
@@ -73,7 +72,6 @@ const BLANK_FORM = {
   end_datetime: '',
   status: 'active' as const,
   is_active: true,
-  show_on_homepage: true,
   is_all_brand_products: false,
   desktop_image: null as File | string | null,
   mobile_image: null as File | string | null,
@@ -99,7 +97,6 @@ const BrandDealsManager: React.FC = () => {
   const [showModal, setShowModal] = useState(false);
   const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
   const [previewTab, setPreviewTab] = useState<'banner' | 'landing'>('banner');
-  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [editDeal, setEditDeal] = useState<BrandDeal | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BrandDeal | null>(null);
 
@@ -234,7 +231,6 @@ const BrandDealsManager: React.FC = () => {
       end_datetime: deal.end_datetime ? deal.end_datetime.slice(0, 16) : '',
       status: deal.status as any || 'active',
       is_active: deal.is_active !== false,
-      show_on_homepage: deal.show_on_homepage !== false,
       is_all_brand_products: deal.is_all_brand_products || false,
       desktop_image: deal.banner_desktop || deal.desktop_image_url || null,
       mobile_image: deal.banner_mobile || deal.mobile_image_url || null,
@@ -360,27 +356,6 @@ const BrandDealsManager: React.FC = () => {
         showToast({
           variant: 'success',
           title: `Campaign ${!deal.is_active ? 'Activated' : 'Deactivated'}`,
-        });
-      }
-    } catch (err: any) {
-      showToast({ variant: 'error', title: 'Update failed', message: err.message });
-    }
-  };
-
-  // Quick toggle show on homepage
-  const handleToggleShowHomepage = async (deal: BrandDeal) => {
-    try {
-      const updated = await brandDealsService.update(deal.id, {
-        show_on_homepage: !deal.show_on_homepage,
-      });
-      if (updated.data) {
-        const updatedDeal = updated.data;
-        setDeals((prev) => prev.map((d) => (d.id === deal.id ? updatedDeal : d)));
-        showToast({
-          variant: 'success',
-          title: updatedDeal.show_on_homepage
-            ? 'Added to Homepage Banner'
-            : 'Removed from Homepage Banner',
         });
       }
     } catch (err: any) {
@@ -574,7 +549,6 @@ function extractApiError(err: any): { message: string; fieldErrors: Record<strin
       fd.append('accent_color', form.accent_color || '#BFE8E8');
       fd.append('status', form.status || 'active');
       fd.append('is_active', String(form.is_active !== false));
-      fd.append('show_on_homepage', String(form.show_on_homepage !== false));
       fd.append('is_all_brand_products', String(!!form.is_all_brand_products));
 
       if (form.start_datetime && !isNaN(new Date(form.start_datetime).getTime())) {
@@ -745,7 +719,7 @@ function extractApiError(err: any): { message: string; fieldErrors: Record<strin
             <h2 className="text-xl font-bold text-slate-800">Brand Deal Campaigns</h2>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            Create high-impact promotional offers for dental brands. Displays as a premium carousel banner on the homepage and redirects to a dedicated campaign landing page.
+            Manage brand offers and their campaign landing pages.
           </p>
         </div>
 
@@ -813,7 +787,7 @@ function extractApiError(err: any): { message: string; fieldErrors: Record<strin
       ) : filteredDeals.length === 0 ? (
         <EmptyState
           title="No Brand Deal Campaigns Found"
-          description="Create your first dedicated brand promotional deal to showcase on the homepage."
+          description="Create your first brand deal and campaign landing page."
           action={
             <button
               onClick={handleOpenCreate}
@@ -890,21 +864,11 @@ function extractApiError(err: any): { message: string; fieldErrors: Record<strin
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-xs py-2 border-y border-slate-100">
+                    <div className="text-xs py-2 border-y border-slate-100">
                       <div>
                         <span className="text-slate-400 block">Products:</span>
                         <span className="font-semibold text-slate-700">
                           {deal.deal_products?.length || deal.product_count || 0} items
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400 block">Homepage Banner:</span>
-                        <span
-                          className={`font-semibold ${
-                            deal.show_on_homepage ? 'text-emerald-600' : 'text-slate-400'
-                          }`}
-                        >
-                          {deal.show_on_homepage ? '✓ Visible' : '✗ Hidden'}
                         </span>
                       </div>
                     </div>
@@ -936,18 +900,6 @@ function extractApiError(err: any): { message: string; fieldErrors: Record<strin
                       title={deal.is_active ? 'Active (click to disable)' : 'Disabled (click to activate)'}
                     >
                       {deal.is_active ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                    </button>
-
-                    <button
-                      onClick={() => handleToggleShowHomepage(deal)}
-                      className={`p-1.5 rounded-lg transition cursor-pointer text-xs font-semibold px-2 ${
-                        deal.show_on_homepage
-                          ? 'bg-[#006670]/10 text-[#006670]'
-                          : 'bg-slate-200 text-slate-500'
-                      }`}
-                      title="Toggle homepage carousel placement"
-                    >
-                      HP
                     </button>
 
                     <a
@@ -1531,144 +1483,6 @@ function extractApiError(err: any): { message: string; fieldErrors: Record<strin
                     </div>
                   </div>
 
-                  {/* Live Mini Preview with Desktop / Mobile Toggle & Artwork Rendering */}
-                  {(() => {
-                    const desktopPreviewSrc = getPreviewSrc(form.desktop_image);
-                    const mobilePreviewSrc = getPreviewSrc(form.mobile_image);
-                    const activePreviewSrc =
-                      previewDevice === 'desktop'
-                        ? desktopPreviewSrc || mobilePreviewSrc
-                        : mobilePreviewSrc || desktopPreviewSrc;
-
-                    return (
-                      <div className="p-4 bg-slate-900 rounded-xl space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                              Live Banner Styling Preview
-                            </span>
-                            {activePreviewSrc ? (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                                Artwork Active
-                              </span>
-                            ) : (
-                              <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-800 text-slate-400">
-                                Solid Background Mode
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-1 bg-slate-800 p-1 rounded-lg">
-                            <button
-                              type="button"
-                              onClick={() => setPreviewDevice('desktop')}
-                              className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold transition cursor-pointer ${
-                                previewDevice === 'desktop'
-                                  ? 'bg-[#006670] text-white shadow-xs'
-                                  : 'text-slate-400 hover:text-white'
-                              }`}
-                            >
-                              <Monitor className="w-3.5 h-3.5" />
-                              Desktop View
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setPreviewDevice('mobile')}
-                              className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold transition cursor-pointer ${
-                                previewDevice === 'mobile'
-                                  ? 'bg-[#006670] text-white shadow-xs'
-                                  : 'text-slate-400 hover:text-white'
-                              }`}
-                            >
-                              <Smartphone className="w-3.5 h-3.5" />
-                              Mobile View
-                            </button>
-                          </div>
-                        </div>
-
-                        <div
-                          className={`rounded-xl relative overflow-hidden transition-all duration-300 shadow-xl border border-white/10 ${
-                            previewDevice === 'desktop'
-                              ? 'p-6 sm:p-8 min-h-[200px] flex flex-col justify-center'
-                              : 'p-6 max-w-sm mx-auto min-h-[240px] flex flex-col justify-between'
-                          }`}
-                          style={{
-                            backgroundColor: form.bg_color || '#005F63',
-                            color: form.text_color || '#FFFFFF',
-                          }}
-                        >
-                          {/* Artwork Background / Overlay */}
-                          {activePreviewSrc && (
-                            <div className="absolute inset-0 z-0 pointer-events-none">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={activePreviewSrc}
-                                alt="Live Banner Artwork"
-                                className={`w-full h-full object-contain ${
-                                  previewDevice === 'desktop' ? 'object-right opacity-60' : 'opacity-40'
-                                }`}
-                              />
-                              <div
-                                className="absolute inset-0"
-                                style={{
-                                  background:
-                                    previewDevice === 'desktop'
-                                      ? `linear-gradient(to right, ${form.bg_color || '#005F63'} 48%, ${(form.bg_color || '#005F63')}D9 65%, transparent 100%)`
-                                      : `linear-gradient(to top, ${form.bg_color || '#005F63'} 70%, transparent 100%)`,
-                                }}
-                              />
-                            </div>
-                          )}
-
-                          {/* Content */}
-                          <div className="relative z-10 space-y-2.5 max-w-xl">
-                            {/* Brand Logo & Badge Tag */}
-                            <div className="flex flex-wrap items-center gap-2">
-                              {selectedBrandObj?.logo && (
-                                <div className="bg-white/95 backdrop-blur-md px-2.5 py-1 rounded-lg shadow-xs flex items-center">
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img
-                                    src={getAbsoluteImageUrl(selectedBrandObj.logo)}
-                                    alt={selectedBrandObj.name}
-                                    className="h-4 sm:h-5 object-contain"
-                                  />
-                                </div>
-                              )}
-                              <span
-                                className="px-2.5 py-0.5 text-[10px] sm:text-xs font-black uppercase tracking-widest rounded-full bg-white/20 backdrop-blur-md border border-white/20"
-                                style={{ color: form.accent_color || '#BFE8E8' }}
-                              >
-                                {form.promotional_tag || 'EXCLUSIVE BRAND OFFER'}
-                              </span>
-                            </div>
-
-                            {/* Headline */}
-                            <h3 className="text-xl sm:text-2xl font-black tracking-tight leading-tight">
-                              {form.title || 'Brand Deal Title Preview'}
-                            </h3>
-
-                            {/* Subtitle */}
-                            <p className="text-xs opacity-85 leading-relaxed font-medium line-clamp-2">
-                              {form.subtitle || 'Supporting promotional text goes here.'}
-                            </p>
-
-                            {/* CTA & Warranty */}
-                            <div className="pt-1 flex flex-wrap items-center gap-3">
-                              <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white text-slate-900 text-xs font-bold shadow-md hover:bg-slate-100 transition">
-                                <span>{form.cta_text || 'Shop the Offer →'}</span>
-                                <ArrowRight className="w-3.5 h-3.5" />
-                              </div>
-
-                              <div className="flex items-center gap-1.5 text-[11px] opacity-90 font-semibold">
-                                <ShieldCheck className="w-3.5 h-3.5" style={{ color: form.accent_color || '#BFE8E8' }} />
-                                <span>Official Warranty</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()}
                 </div>
               )}
 
@@ -1743,24 +1557,6 @@ function extractApiError(err: any): { message: string; fieldErrors: Record<strin
                         </div>
                       </label>
 
-                      <label className="flex items-center gap-3 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={form.show_on_homepage}
-                          onChange={(e) =>
-                            setForm({ ...form, show_on_homepage: e.target.checked })
-                          }
-                          className="w-4 h-4 rounded text-[#006670] focus:ring-[#006670]"
-                        />
-                        <div>
-                          <span className="text-xs font-bold text-slate-800 block">
-                            Display Banner on Homepage Carousel
-                          </span>
-                          <span className="text-[11px] text-slate-400">
-                            Shows promo banner in the Brand Deals section below &quot;Why Choose FAAZO&quot;.
-                          </span>
-                        </div>
-                      </label>
                     </div>
                   </div>
 
@@ -1772,7 +1568,6 @@ function extractApiError(err: any): { message: string; fieldErrors: Record<strin
                       <div>• Brand: {selectedBrandObj?.name || 'Not selected'}</div>
                       <div>• Products: {form.is_all_brand_products ? 'All Brand Products' : `${draftProducts.length} Selected`}</div>
                       <div>• Landing Page: /brand-deals/{form.slug || '...'}</div>
-                      <div>• Homepage Placement: {form.show_on_homepage ? 'Enabled' : 'Disabled'}</div>
                     </div>
                   </div>
                 </div>

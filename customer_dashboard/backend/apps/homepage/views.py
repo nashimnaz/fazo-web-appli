@@ -8,6 +8,7 @@ Pattern:
 """
 
 from django.db import models
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
@@ -38,6 +39,20 @@ from .models import (
     BrandDealProduct,
     BrandDealStatus,
     UniversalBanner,
+    NewArrivalSetting,
+    NewArrivalProduct,
+    WebinarBannerSetting,
+    WebinarBanner,
+    ProductActivityEvent,
+    TrendingProductSetting,
+    TrendingCuratedProduct,
+    TrendingProductScore,
+    ShopByBrandSetting,
+    ProductSearchEvent,
+    SearchQueryLog,
+    MostSearchedProductSetting,
+    MostSearchedCuratedProduct,
+    MostSearchedProductScore,
 )
 from .serializers import (
     HomepagePromoBannerSerializer,
@@ -58,6 +73,24 @@ from .serializers import (
     BrandDealReadSerializer, BrandDealWriteSerializer,
     BrandDealProductReadSerializer, BrandDealProductWriteSerializer,
     UniversalBannerReadSerializer, UniversalBannerWriteSerializer,
+    NewArrivalSettingSerializer,
+    NewArrivalProductReadSerializer, NewArrivalProductWriteSerializer,
+    WebinarBannerSettingSerializer,
+    WebinarBannerReadSerializer, WebinarBannerWriteSerializer,
+    TrendingPublicSettingSerializer,
+    TrendingProductSettingSerializer,
+    TrendingCuratedProductReadSerializer,
+    TrendingCuratedProductWriteSerializer,
+    TrendingProductScoreAdminSerializer,
+    serialize_trending_entry,
+    ShopByBrandSettingSerializer,
+    ShopByBrandPublicSettingSerializer,
+    MostSearchedPublicSettingSerializer,
+    MostSearchedProductSettingSerializer,
+    MostSearchedCuratedProductReadSerializer,
+    MostSearchedCuratedProductWriteSerializer,
+    MostSearchedProductScoreAdminSerializer,
+    serialize_most_searched_entry,
 )
 
 
@@ -143,13 +176,23 @@ class HomepageCategoryViewSet(ReorderMixin, BaseModelViewSet):
 # ============================================================
 
 class HomepageBrandViewSet(ReorderMixin, BaseModelViewSet):
-    ordering = ["-updated_at"]
+    ordering = ["sort_order", "created_at"]
 
     def get_queryset(self):
-        qs = HomepageBrand.objects.select_related("brand")
+        qs = (
+            HomepageBrand.objects.select_related("brand")
+            .annotate(
+                product_count=models.Count(
+                    "brand__products",
+                    filter=models.Q(brand__products__status="active", brand__products__is_deleted=False),
+                    distinct=True,
+                )
+            )
+            .order_by("sort_order", "created_at")
+        )
         if not (self.request.user.is_authenticated and
                 getattr(self.request.user, "role", None) == "admin"):
-            qs = qs.filter(is_visible=True, brand__is_active=True)
+            qs = qs.filter(is_visible=True, brand__is_active=True, brand__is_deleted=False, product_count__gt=0)
         return qs
 
     def get_permissions(self):
@@ -161,6 +204,30 @@ class HomepageBrandViewSet(ReorderMixin, BaseModelViewSet):
         if self.action in ("create", "update", "partial_update"):
             return HomepageBrandWriteSerializer
         return HomepageBrandReadSerializer
+
+    @action(detail=False, methods=["post"], permission_classes=[IsAuthenticated, IsAdmin])
+    def bulk_add(self, request):
+        """
+        Add multiple catalogue brands to Shop by Brand at once without duplicating.
+        Accepts: { brand_ids: ["uuid1", "uuid2", ...] }
+        """
+        brand_ids = request.data.get("brand_ids", [])
+        if not isinstance(brand_ids, list) or not brand_ids:
+            return error_response(message="A list of 'brand_ids' is required.", status_code=status.HTTP_400_BAD_REQUEST)
+
+        max_order = HomepageBrand.objects.aggregate(models.Max("sort_order"))["sort_order__max"] or 0
+        added_count = 0
+        for bid in brand_ids:
+            if not HomepageBrand.objects.filter(brand_id=bid).exists():
+                max_order += 1
+                HomepageBrand.objects.create(
+                    brand_id=bid,
+                    sort_order=max_order,
+                    is_visible=True,
+                )
+                added_count += 1
+
+        return success_response(message=f"Added {added_count} brand(s) to Shop by Brand.")
 
 
 # ============================================================
@@ -293,6 +360,23 @@ class LimitedTimeOfferViewSet(ReorderMixin, BaseModelViewSet):
 
     def get_queryset(self):
         qs = LimitedTimeOffer.objects.all()
+        if self.action == "list" and self.request.query_params.get("placement") == "homepage":
+            now = timezone.now()
+            return qs.filter(
+                is_active=True,
+                product__status="active",
+                product__is_deleted=False,
+                product__pricing__isnull=False,
+            ).filter(
+                models.Q(start_date__isnull=True) | models.Q(start_date__lte=now),
+                models.Q(end_date__isnull=True) | models.Q(end_date__gt=now),
+                models.Q(product__inventory__allow_backorders=True)
+                | models.Q(product__inventory__current_stock__gt=models.F("product__inventory__reserved_stock")),
+            ).select_related(
+                "product", "product__brand", "product__category", "product__pricing", "product__inventory",
+            ).prefetch_related(
+                models.Prefetch("product__images", to_attr="homepage_offer_images"),
+            )
         if not (self.request.user.is_authenticated and
                 getattr(self.request.user, "role", None) == "admin"):
             qs = qs.filter(is_active=True)
@@ -763,6 +847,1040 @@ class UniversalBannerViewSet(ReorderMixin, BaseModelViewSet):
         if self.action in ("list", "retrieve"):
             return [AllowAny()]
         return [IsAuthenticated(), IsAdmin()]
+
+
+# ============================================================
+# 11. New Arrivals Views
+# ============================================================
+
+class NewArrivalSettingView(APIView):
+    """
+    Settings for the New Arrivals section.
+    GET is public. PATCH/PUT is restricted to Admin.
+    """
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [AllowAny()]
+        return [IsAuthenticated(), IsAdmin()]
+
+    def get(self, request):
+        setting = NewArrivalSetting.get_settings()
+        serializer = NewArrivalSettingSerializer(setting)
+        return success_response(data=serializer.data)
+
+    def patch(self, request):
+        setting = NewArrivalSetting.get_settings()
+        serializer = NewArrivalSettingSerializer(setting, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return success_response(data=serializer.data, message="New Arrivals settings updated.")
+        return error_response(message="Invalid data", errors=serializer.errors, status_code=status.HTTP_400_BAD_REQUEST)
+
+    def put(self, request):
+        return self.patch(request)
+
+
+class NewArrivalProductViewSet(ReorderMixin, BaseModelViewSet):
+    """
+    CRUD and reordering for products featured in the New Arrivals section.
+    """
+    ordering = ["sort_order", "created_at"]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        qs = NewArrivalProduct.objects.select_related(
+            "product",
+            "product__brand",
+            "product__category",
+            "product__pricing",
+            "product__inventory",
+        ).prefetch_related("product__images")
+
+        if not (self.request.user.is_authenticated and
+                getattr(self.request.user, "role", None) == "admin"):
+            qs = qs.filter(
+                is_active=True,
+                product__status="active",
+                product__is_deleted=False,
+            )
+        return qs
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [AllowAny()]
+        return [IsAuthenticated(), IsAdmin()]
+
+    def get_serializer_class(self):
+        if self.action in ("create", "update", "partial_update"):
+            return NewArrivalProductWriteSerializer
+        return NewArrivalProductReadSerializer
+
+    @action(detail=False, methods=["post"], permission_classes=[IsAuthenticated, IsAdmin])
+    def bulk_add(self, request):
+        """
+        Add multiple products to New Arrivals at once.
+        Accepts: { product_ids: ["uuid1", "uuid2", ...] }
+        """
+        product_ids = request.data.get("product_ids", [])
+        if not isinstance(product_ids, list) or not product_ids:
+            return error_response(message="A list of 'product_ids' is required.", status_code=status.HTTP_400_BAD_REQUEST)
+
+        max_order = NewArrivalProduct.objects.aggregate(models.Max("sort_order"))["sort_order__max"] or 0
+        added_count = 0
+
+        for pid in product_ids:
+            if not NewArrivalProduct.objects.filter(product_id=pid).exists():
+                max_order += 1
+                NewArrivalProduct.objects.create(
+                    product_id=pid,
+                    sort_order=max_order,
+                    is_active=True,
+                )
+                added_count += 1
+
+        return success_response(message=f"Added {added_count} product(s) to New Arrivals.")
+
+
+class NewArrivalCompositeView(APIView):
+    """
+    Consolidated public endpoint returning both settings and eligible products
+    in a single call for high-performance homepage rendering.
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        setting = NewArrivalSetting.get_settings()
+        setting_data = NewArrivalSettingSerializer(setting).data
+
+        if not setting.is_active and not (request.user.is_authenticated and getattr(request.user, "role", None) == "admin"):
+            return success_response(data={"settings": setting_data, "products": []})
+
+        qs = NewArrivalProduct.objects.filter(
+            is_active=True,
+            product__status="active",
+            product__is_deleted=False,
+        ).select_related(
+            "product",
+            "product__brand",
+            "product__category",
+            "product__pricing",
+            "product__inventory",
+        ).prefetch_related("product__images").order_by("sort_order", "created_at")
+
+        if setting.max_products and setting.max_products > 0:
+            qs = qs[:setting.max_products]
+
+        serializer = NewArrivalProductReadSerializer(qs, many=True, context={"request": request})
+        return success_response(data={
+            "settings": setting_data,
+            "products": serializer.data,
+        })
+
+
+# ============================================================
+# 12. Webinars & Events Image-Only Banner Views
+# ============================================================
+
+class WebinarBannerSettingView(APIView):
+    """
+    Section-level enable/disable setting for Webinars & Events Banner.
+    GET is public; PATCH/PUT restricted to Admin.
+    """
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [AllowAny()]
+        return [IsAuthenticated(), IsAdmin()]
+
+    def get(self, request):
+        setting = WebinarBannerSetting.get_settings()
+        return success_response(data=WebinarBannerSettingSerializer(setting).data)
+
+    def patch(self, request):
+        setting = WebinarBannerSetting.get_settings()
+        serializer = WebinarBannerSettingSerializer(setting, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return success_response(data=serializer.data, message="Webinar banner section settings updated.")
+        return error_response(message="Invalid data", errors=serializer.errors, status_code=status.HTTP_400_BAD_REQUEST)
+
+    def put(self, request):
+        return self.patch(request)
+
+
+class WebinarBannerViewSet(ReorderMixin, BaseModelViewSet):
+    """
+    Image-only CRUD & reorder viewset for Webinars & Events banners.
+    Public GET returns only enabled & published banners with at least one uploaded image.
+    """
+    ordering = ["sort_order", "created_at"]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get_queryset(self):
+        qs = WebinarBanner.objects.all()
+        is_admin = (
+            self.request.user.is_authenticated
+            and IsAdmin._is_admin(self.request.user)
+        )
+        if not is_admin:
+            if not WebinarBannerSetting.get_settings().is_section_enabled:
+                return WebinarBanner.objects.none()
+            qs = qs.filter(is_active=True, status="published").filter(
+                (models.Q(desktop_image__isnull=False) & ~models.Q(desktop_image=""))
+                | (models.Q(mobile_image__isnull=False) & ~models.Q(mobile_image=""))
+            )
+        return qs
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            return [AllowAny()]
+        return [IsAuthenticated(), IsAdmin()]
+
+    def get_serializer_class(self):
+        if self.action in ("create", "update", "partial_update"):
+            return WebinarBannerWriteSerializer
+        return WebinarBannerReadSerializer
+
+
+class WebinarBannerCompositeView(APIView):
+    """
+    Consolidated public endpoint returning section_enabled and published/active banners.
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        setting = WebinarBannerSetting.get_settings()
+        if not setting.is_section_enabled:
+            return success_response(data={
+                "is_section_enabled": False,
+                "banners": [],
+            })
+
+        qs = WebinarBanner.objects.filter(
+            is_active=True,
+            status="published",
+        ).filter(
+            (models.Q(desktop_image__isnull=False) & ~models.Q(desktop_image=""))
+            | (models.Q(mobile_image__isnull=False) & ~models.Q(mobile_image=""))
+        ).order_by("sort_order", "created_at")
+
+        serializer = WebinarBannerReadSerializer(qs, many=True, context={"request": request})
+        return success_response(data={
+            "is_section_enabled": True,
+            "banners": serializer.data,
+        })
+
+
+# ============================================================
+# 13. Trending Products Views
+# ============================================================
+
+class TrendingProductSettingView(APIView):
+    """
+    Configuration endpoint for Trending Products.
+    GET returns full config to admins (or slim public settings to public callers);
+    PATCH/PUT restricted strictly to Admin.
+    """
+
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [AllowAny()]
+        return [IsAuthenticated(), IsAdmin()]
+
+    def get(self, request):
+        setting = TrendingProductSetting.get_settings()
+        is_admin = request.user.is_authenticated and IsAdmin._is_admin(request.user)
+        serializer_cls = TrendingProductSettingSerializer if is_admin else TrendingPublicSettingSerializer
+        return success_response(data=serializer_cls(setting).data)
+
+    def patch(self, request):
+        setting = TrendingProductSetting.get_settings()
+        prev_config = (
+            setting.selection_mode,
+            setting.activity_window_days,
+            setting.min_activity_threshold,
+            setting.weight_purchases,
+            setting.weight_cart,
+            setting.weight_views,
+            setting.weight_wishlist,
+            setting.exclude_out_of_stock,
+        )
+        serializer = TrendingProductSettingSerializer(setting, data=request.data, partial=True)
+        if not serializer.is_valid():
+            return error_response(message="Invalid data", errors=serializer.errors, status_code=status.HTTP_400_BAD_REQUEST)
+
+        updated = serializer.save()
+        new_config = (
+            updated.selection_mode,
+            updated.activity_window_days,
+            updated.min_activity_threshold,
+            updated.weight_purchases,
+            updated.weight_cart,
+            updated.weight_views,
+            updated.weight_wishlist,
+            updated.exclude_out_of_stock,
+        )
+        if new_config != prev_config and updated.selection_mode in (
+            TrendingProductSetting.MODE_AUTOMATIC,
+            TrendingProductSetting.MODE_HYBRID,
+        ):
+            from .trending_service import calculate_trending_scores
+            calculate_trending_scores(updated)
+
+        return success_response(
+            data=TrendingProductSettingSerializer(updated).data,
+            message="Trending Products settings updated successfully.",
+        )
+
+    def put(self, request):
+        return self.patch(request)
+
+
+class TrendingCuratedProductViewSet(ReorderMixin, BaseModelViewSet):
+    """
+    Admin CRUD & ordering for Trending curation rules (manual, pinned, excluded).
+    Deleting here never deletes the underlying catalog Product.
+    """
+    permission_classes = [IsAuthenticated, IsAdmin]
+    ordering = ["sort_order", "created_at"]
+
+    def get_queryset(self):
+        qs = (
+            TrendingCuratedProduct.objects.select_related(
+                "product", "product__brand", "product__category", "product__pricing", "product__inventory"
+            )
+            .prefetch_related("product__images")
+            .order_by("sort_order", "created_at")
+        )
+        rule_type = self.request.query_params.get("rule_type")
+        if rule_type in (
+            TrendingCuratedProduct.RULE_MANUAL,
+            TrendingCuratedProduct.RULE_PINNED,
+            TrendingCuratedProduct.RULE_EXCLUDED,
+        ):
+            qs = qs.filter(rule_type=rule_type)
+        return qs
+
+    def get_serializer_class(self):
+        if self.action in ("create", "update", "partial_update"):
+            return TrendingCuratedProductWriteSerializer
+        return TrendingCuratedProductReadSerializer
+
+    @staticmethod
+    def _enforce_pin_exclusion_exclusivity(product_id, rule_type: str):
+        if rule_type == TrendingCuratedProduct.RULE_PINNED:
+            TrendingCuratedProduct.objects.filter(
+                product_id=product_id, rule_type=TrendingCuratedProduct.RULE_EXCLUDED
+            ).delete()
+        elif rule_type == TrendingCuratedProduct.RULE_EXCLUDED:
+            TrendingCuratedProduct.objects.filter(
+                product_id=product_id, rule_type=TrendingCuratedProduct.RULE_PINNED
+            ).delete()
+
+    def perform_create(self, serializer):
+        rule_type = serializer.validated_data.get("rule_type", TrendingCuratedProduct.RULE_MANUAL)
+        product = serializer.validated_data.get("product")
+        if product:
+            self._enforce_pin_exclusion_exclusivity(product.id, rule_type)
+        serializer.save()
+
+    @action(detail=False, methods=["post"], permission_classes=[IsAuthenticated, IsAdmin])
+    def bulk_add(self, request):
+        """
+        Add multiple products under a rule_type ('manual', 'pinned', 'excluded').
+        Accepts: { product_ids: ["uuid1", ...], rule_type: "manual" }
+        """
+        product_ids = request.data.get("product_ids", [])
+        rule_type = request.data.get("rule_type", TrendingCuratedProduct.RULE_MANUAL)
+        valid_rules = {
+            TrendingCuratedProduct.RULE_MANUAL,
+            TrendingCuratedProduct.RULE_PINNED,
+            TrendingCuratedProduct.RULE_EXCLUDED,
+        }
+        if rule_type not in valid_rules:
+            return error_response(message="Invalid rule_type.", status_code=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(product_ids, list) or not product_ids:
+            return error_response(message="A list of 'product_ids' is required.", status_code=status.HTTP_400_BAD_REQUEST)
+
+        max_order = (
+            TrendingCuratedProduct.objects.filter(rule_type=rule_type).aggregate(models.Max("sort_order"))["sort_order__max"]
+            or 0
+        )
+        added_count = 0
+        for pid in product_ids:
+            self._enforce_pin_exclusion_exclusivity(pid, rule_type)
+            if not TrendingCuratedProduct.objects.filter(product_id=pid, rule_type=rule_type).exists():
+                max_order += 1
+                TrendingCuratedProduct.objects.create(
+                    product_id=pid,
+                    rule_type=rule_type,
+                    sort_order=max_order,
+                    is_active=True,
+                )
+                added_count += 1
+
+        return success_response(message=f"Added {added_count} product(s) to Trending ({rule_type}).")
+
+
+class TrendingProductCompositeView(APIView):
+    """
+    Public homepage endpoint returning slim section settings and eligible Trending Products
+    strictly in resolved display/ranking order (without exposing internal analytics).
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        from .trending_service import get_resolved_trending_entries
+
+        setting = TrendingProductSetting.get_settings()
+        setting_data = TrendingPublicSettingSerializer(setting).data
+
+        if not setting.is_active:
+            return success_response(data={"settings": setting_data, "products": []})
+
+        entries = get_resolved_trending_entries(setting, limit=setting.max_products or 12, preview=False)
+        products_data = [serialize_trending_entry(entry, request=request, include_admin_meta=False) for entry in entries]
+        return success_response(data={"settings": setting_data, "products": products_data})
+
+
+class TrendingProductViewAllView(APIView):
+    """
+    Dedicated View All listing endpoint returning the full resolved Trending Products sequence
+    while preserving default ranking order and public eligibility rules.
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        from .trending_service import get_resolved_trending_entries
+
+        setting = TrendingProductSetting.get_settings()
+        setting_data = TrendingPublicSettingSerializer(setting).data
+
+        if not setting.is_active:
+            return success_response(data={"settings": setting_data, "products": []})
+
+        entries = get_resolved_trending_entries(setting, limit=200, preview=False)
+        products_data = [serialize_trending_entry(entry, request=request, include_admin_meta=False) for entry in entries]
+        return success_response(data={"settings": setting_data, "products": products_data})
+
+
+class TrendingProductAdminPreviewView(APIView):
+    """Admin preview returning current configured Trending Products regardless of visibility state."""
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+    def get(self, request):
+        from .trending_service import get_resolved_trending_entries
+
+        setting = TrendingProductSetting.get_settings()
+        entries = get_resolved_trending_entries(setting, limit=setting.max_products or 12, preview=True)
+        products_data = [serialize_trending_entry(entry, request=request, include_admin_meta=True) for entry in entries]
+        return success_response(data={
+            "settings": TrendingProductSettingSerializer(setting).data,
+            "products": products_data,
+        })
+
+
+class TrendingProductRefreshView(APIView):
+    """Admin action to immediately recalculate Trending scores from live DB signals."""
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+    def post(self, request):
+        from .trending_service import calculate_trending_scores, get_resolved_trending_entries
+
+        setting = TrendingProductSetting.get_settings()
+        scores = calculate_trending_scores(setting)
+        entries = get_resolved_trending_entries(setting, limit=setting.max_products or 12, preview=True)
+        products_data = [serialize_trending_entry(entry, request=request, include_admin_meta=True) for entry in entries]
+
+        return success_response(
+            data={
+                "ranked_count": len(scores),
+                "last_refreshed_at": setting.last_refreshed_at,
+                "settings": TrendingProductSettingSerializer(setting).data,
+                "products": products_data,
+            },
+            message=f"Trending rankings recalculated ({len(scores)} eligible product(s) scored).",
+        )
+
+
+class TrendingProductScoresView(APIView):
+    """Admin-only view of computed ranking scores and underlying real activity counts."""
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+    def get(self, request):
+        from .trending_service import ensure_scores_fresh
+
+        setting = ensure_scores_fresh()
+        qs = (
+            TrendingProductScore.objects.select_related(
+                "product", "product__brand", "product__category", "product__pricing", "product__inventory"
+            )
+            .prefetch_related("product__images")
+            .order_by("rank", "-score")[:100]
+        )
+        serializer = TrendingProductScoreAdminSerializer(qs, many=True, context={"request": request})
+        return success_response(data={
+            "last_refreshed_at": setting.last_refreshed_at,
+            "scores": serializer.data,
+        })
+
+
+class TrendingActivityTrackView(APIView):
+    """
+    Lightweight, bot-filtered, actor-deduplicated engagement collector for customer
+    product views, guest/client cart additions, and wishlist additions.
+    """
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        import uuid as _uuid
+        from apps.products.models import Product, ProductStatus
+        from .trending_service import record_product_activity
+
+        product_ref = (request.data.get("product_id") or "").strip()
+        event_type = (request.data.get("event_type") or "").strip()
+        try:
+            quantity = max(1, int(request.data.get("quantity", 1)))
+        except (ValueError, TypeError):
+            quantity = 1
+
+        if not product_ref or event_type not in (
+            ProductActivityEvent.EVENT_VIEW,
+            ProductActivityEvent.EVENT_CART_ADD,
+            ProductActivityEvent.EVENT_WISHLIST_ADD,
+        ):
+            return error_response(message="Valid 'product_id' and 'event_type' are required.", status_code=status.HTTP_400_BAD_REQUEST)
+
+        product = None
+        try:
+            _uuid.UUID(product_ref)
+            product = Product.objects.filter(id=product_ref, status=ProductStatus.ACTIVE, is_deleted=False).first()
+        except ValueError:
+            product = Product.objects.filter(slug=product_ref, status=ProductStatus.ACTIVE, is_deleted=False).first()
+
+        if not product:
+            return error_response(message="Product not found.", status_code=status.HTTP_404_NOT_FOUND)
+
+        recorded = record_product_activity(product, event_type, request=request, quantity=quantity)
+        return success_response(data={"recorded": recorded})
+
+
+# ============================================================
+# 14. Shop by Brand Views
+# ============================================================
+
+def _eligible_homepage_brands_qs():
+    return (
+        HomepageBrand.objects.select_related("brand")
+        .annotate(
+            product_count=models.Count(
+                "brand__products",
+                filter=models.Q(brand__products__status="active", brand__products__is_deleted=False),
+                distinct=True,
+            )
+        )
+        .filter(
+            is_visible=True,
+            brand__is_active=True,
+            brand__is_deleted=False,
+            product_count__gt=0,
+        )
+        .order_by("sort_order", "created_at")
+    )
+
+
+class ShopByBrandSettingView(APIView):
+    """
+    Configuration endpoint for the homepage 'Shop by Brand' section.
+    GET returns public or admin settings; PATCH/PUT requires Admin.
+    """
+
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [AllowAny()]
+        return [IsAuthenticated(), IsAdmin()]
+
+    def get(self, request):
+        setting = ShopByBrandSetting.get_settings()
+        is_admin = request.user.is_authenticated and IsAdmin._is_admin(request.user)
+        cls = ShopByBrandSettingSerializer if is_admin else ShopByBrandPublicSettingSerializer
+        return success_response(data=cls(setting).data)
+
+    def patch(self, request):
+        setting = ShopByBrandSetting.get_settings()
+        serializer = ShopByBrandSettingSerializer(setting, data=request.data, partial=True)
+        if not serializer.is_valid():
+            return error_response(message="Invalid data", errors=serializer.errors, status_code=status.HTTP_400_BAD_REQUEST)
+        serializer.save()
+        return success_response(data=serializer.data, message="Shop by Brand settings updated successfully.")
+
+    def put(self, request):
+        return self.patch(request)
+
+
+def _fallback_eligible_catalogue_brands(request, limit: int | None = None) -> list[dict]:
+    """
+    Return serialized active catalogue brands with active non-deleted products when
+    HomepageBrand has not yet been curated with eligible product-bearing brands.
+    """
+    from apps.brands.models import Brand
+    from apps.brands.serializers import BrandListSerializer
+
+    fallback_qs = (
+        Brand.objects.filter(is_active=True, is_deleted=False)
+        .annotate(
+            product_count=models.Count(
+                "products",
+                filter=models.Q(products__status="active", products__is_deleted=False),
+                distinct=True,
+            )
+        )
+        .filter(product_count__gt=0)
+        .prefetch_related("homepage_showcases")
+        .order_by("display_order", "name")
+    )
+    if limit and limit > 0:
+        fallback_qs = fallback_qs[:limit]
+
+    raw_brands = BrandListSerializer(fallback_qs, many=True, context={"request": request}).data
+    return [
+        {
+            "id": b["id"],
+            "brand": b["id"],
+            "brand_name": b["name"],
+            "brand_slug": b["slug"],
+            "brand_is_active": b["is_active"],
+            "product_count": b["product_count"],
+            "logo_url": b["logo_url"],
+            "sort_order": b.get("display_order", 0),
+            "is_visible": True,
+        }
+        for b in raw_brands
+    ]
+
+
+def _has_curated_eligible_brands() -> bool:
+    """Return True if any HomepageBrand row points to an active brand with active products."""
+    return (
+        HomepageBrand.objects.annotate(
+            product_count=models.Count(
+                "brand__products",
+                filter=models.Q(brand__products__status="active", brand__products__is_deleted=False),
+                distinct=True,
+            )
+        )
+        .filter(brand__is_active=True, brand__is_deleted=False, product_count__gt=0)
+        .exists()
+    )
+
+
+class ShopByBrandCompositeView(APIView):
+    """
+    Consolidated public homepage endpoint returning section settings and eligible selected
+    brands (only active brands with active published products) up to max_brands.
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        setting = ShopByBrandSetting.get_settings()
+        setting_data = ShopByBrandPublicSettingSerializer(setting).data
+        if not setting.is_active:
+            return success_response(data={"settings": setting_data, "brands": []})
+
+        curated_qs = _eligible_homepage_brands_qs()
+        if curated_qs.exists():
+            qs = curated_qs[: setting.max_brands] if (setting.max_brands and setting.max_brands > 0) else curated_qs
+            serializer = HomepageBrandReadSerializer(qs, many=True, context={"request": request})
+            return success_response(data={"settings": setting_data, "brands": serializer.data})
+
+        if _has_curated_eligible_brands():
+            return success_response(data={"settings": setting_data, "brands": []})
+
+        # Fallback only when no HomepageBrand rows with eligible products exist yet
+        mapped = _fallback_eligible_catalogue_brands(request, limit=setting.max_brands)
+        return success_response(data={"settings": setting_data, "brands": mapped})
+
+
+class ShopByBrandViewAllView(APIView):
+    """
+    Public endpoint for the dedicated Shop by Brand directory page (/shop-by-brand).
+    Returns all eligible selected brands (or eligible catalogue brands if none curated yet).
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        setting = ShopByBrandSetting.get_settings()
+        setting_data = ShopByBrandPublicSettingSerializer(setting).data
+        if not setting.is_active:
+            return success_response(data={"settings": setting_data, "brands": []})
+
+        curated_qs = _eligible_homepage_brands_qs()
+        if curated_qs.exists():
+            data = HomepageBrandReadSerializer(curated_qs, many=True, context={"request": request}).data
+            return success_response(data={"settings": setting_data, "brands": data})
+
+        if _has_curated_eligible_brands():
+            return success_response(data={"settings": setting_data, "brands": []})
+
+        mapped = _fallback_eligible_catalogue_brands(request)
+        return success_response(data={"settings": setting_data, "brands": mapped})
+
+
+class ShopByBrandAdminPreviewView(APIView):
+    """Admin-only preview endpoint returning full settings & eligible selected brands."""
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+    def get(self, request):
+        setting = ShopByBrandSetting.get_settings()
+        curated_qs = _eligible_homepage_brands_qs()
+        if curated_qs.exists():
+            qs = curated_qs[: setting.max_brands] if (setting.max_brands and setting.max_brands > 0) else curated_qs
+            brands_data = HomepageBrandReadSerializer(qs, many=True, context={"request": request}).data
+        elif _has_curated_eligible_brands():
+            brands_data = []
+        else:
+            brands_data = _fallback_eligible_catalogue_brands(request, limit=setting.max_brands)
+
+        return success_response(data={
+            "settings": ShopByBrandSettingSerializer(setting).data,
+            "brands": brands_data,
+        })
+
+
+# ============================================================
+# 15. Most Searched Products Views
+# ============================================================
+
+def _synced_most_searched_bg_color(setting: MostSearchedProductSetting) -> str:
+    """Ensure Most Searched Products always uses the exact same background colour as Trending Products."""
+    trending_setting = TrendingProductSetting.objects.first()
+    if trending_setting and trending_setting.bg_color:
+        return trending_setting.bg_color
+    return setting.bg_color or "#FEF9E7"
+
+
+class MostSearchedProductSettingView(APIView):
+    """
+    Configuration endpoint for Most Searched Products.
+    GET returns full config to admins or slim public config otherwise;
+    PATCH/PUT restricted strictly to Admin.
+    """
+
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [AllowAny()]
+        return [IsAuthenticated(), IsAdmin()]
+
+    def get(self, request):
+        setting = MostSearchedProductSetting.get_settings()
+        is_admin = request.user.is_authenticated and IsAdmin._is_admin(request.user)
+        cls = MostSearchedProductSettingSerializer if is_admin else MostSearchedPublicSettingSerializer
+        data = cls(setting).data
+        data["bg_color"] = _synced_most_searched_bg_color(setting)
+        return success_response(data=data)
+
+    def patch(self, request):
+        setting = MostSearchedProductSetting.get_settings()
+        prev_config = (
+            setting.selection_mode,
+            setting.activity_window_days,
+            setting.min_search_threshold,
+            setting.weight_impressions,
+            setting.weight_clicks,
+            setting.weight_visits,
+            setting.exclude_out_of_stock,
+        )
+        serializer = MostSearchedProductSettingSerializer(setting, data=request.data, partial=True)
+        if not serializer.is_valid():
+            return error_response(message="Invalid data", errors=serializer.errors, status_code=status.HTTP_400_BAD_REQUEST)
+
+        updated = serializer.save()
+        new_config = (
+            updated.selection_mode,
+            updated.activity_window_days,
+            updated.min_search_threshold,
+            updated.weight_impressions,
+            updated.weight_clicks,
+            updated.weight_visits,
+            updated.exclude_out_of_stock,
+        )
+        if new_config != prev_config and updated.selection_mode in (
+            MostSearchedProductSetting.MODE_AUTOMATIC,
+            MostSearchedProductSetting.MODE_HYBRID,
+        ):
+            from .most_searched_service import calculate_most_searched_scores
+            calculate_most_searched_scores(updated)
+
+        data = MostSearchedProductSettingSerializer(updated).data
+        data["bg_color"] = _synced_most_searched_bg_color(updated)
+        return success_response(
+            data=data,
+            message="Most Searched Products settings updated successfully.",
+        )
+
+    def put(self, request):
+        return self.patch(request)
+
+
+class MostSearchedCuratedProductViewSet(ReorderMixin, BaseModelViewSet):
+    """
+    Admin CRUD & ordering for Most Searched curation rules (manual, pinned, excluded).
+    Deleting here never deletes underlying catalog Products.
+    """
+    permission_classes = [IsAuthenticated, IsAdmin]
+    ordering = ["sort_order", "created_at"]
+
+    def get_queryset(self):
+        qs = (
+            MostSearchedCuratedProduct.objects.select_related(
+                "product", "product__brand", "product__category", "product__pricing", "product__inventory"
+            )
+            .prefetch_related("product__images")
+            .order_by("sort_order", "created_at")
+        )
+        rule_type = self.request.query_params.get("rule_type")
+        if rule_type in (
+            MostSearchedCuratedProduct.RULE_MANUAL,
+            MostSearchedCuratedProduct.RULE_PINNED,
+            MostSearchedCuratedProduct.RULE_EXCLUDED,
+        ):
+            qs = qs.filter(rule_type=rule_type)
+        return qs
+
+    def get_serializer_class(self):
+        if self.action in ("create", "update", "partial_update"):
+            return MostSearchedCuratedProductWriteSerializer
+        return MostSearchedCuratedProductReadSerializer
+
+    @staticmethod
+    def _enforce_pin_exclusion_exclusivity(product_id, rule_type: str):
+        if rule_type == MostSearchedCuratedProduct.RULE_PINNED:
+            MostSearchedCuratedProduct.objects.filter(
+                product_id=product_id, rule_type=MostSearchedCuratedProduct.RULE_EXCLUDED
+            ).delete()
+        elif rule_type == MostSearchedCuratedProduct.RULE_EXCLUDED:
+            MostSearchedCuratedProduct.objects.filter(
+                product_id=product_id, rule_type=MostSearchedCuratedProduct.RULE_PINNED
+            ).delete()
+
+    def perform_create(self, serializer):
+        rule_type = serializer.validated_data.get("rule_type", MostSearchedCuratedProduct.RULE_MANUAL)
+        product = serializer.validated_data.get("product")
+        if product:
+            self._enforce_pin_exclusion_exclusivity(product.id, rule_type)
+        serializer.save()
+
+    @action(detail=False, methods=["post"], permission_classes=[IsAuthenticated, IsAdmin])
+    def bulk_add(self, request):
+        """
+        Add multiple products under a rule_type ('manual', 'pinned', 'excluded').
+        Accepts: { product_ids: ["uuid1", ...], rule_type: "manual" }
+        """
+        product_ids = request.data.get("product_ids", [])
+        rule_type = request.data.get("rule_type", MostSearchedCuratedProduct.RULE_MANUAL)
+        valid_rules = {
+            MostSearchedCuratedProduct.RULE_MANUAL,
+            MostSearchedCuratedProduct.RULE_PINNED,
+            MostSearchedCuratedProduct.RULE_EXCLUDED,
+        }
+        if rule_type not in valid_rules:
+            return error_response(message="Invalid rule_type.", status_code=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(product_ids, list) or not product_ids:
+            return error_response(message="A list of 'product_ids' is required.", status_code=status.HTTP_400_BAD_REQUEST)
+
+        max_order = (
+            MostSearchedCuratedProduct.objects.filter(rule_type=rule_type).aggregate(models.Max("sort_order"))["sort_order__max"]
+            or 0
+        )
+        added_count = 0
+        for pid in product_ids:
+            self._enforce_pin_exclusion_exclusivity(pid, rule_type)
+            if not MostSearchedCuratedProduct.objects.filter(product_id=pid, rule_type=rule_type).exists():
+                max_order += 1
+                MostSearchedCuratedProduct.objects.create(
+                    product_id=pid,
+                    rule_type=rule_type,
+                    sort_order=max_order,
+                    is_active=True,
+                )
+                added_count += 1
+
+        return success_response(message=f"Added {added_count} product(s) to Most Searched ({rule_type}).")
+
+
+class MostSearchedProductCompositeView(APIView):
+    """
+    Consolidated public homepage endpoint returning slim section settings
+    (with background color synced to Trending Products) and eligible products.
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        from .most_searched_service import get_resolved_most_searched_entries
+
+        setting = MostSearchedProductSetting.get_settings()
+        setting_data = MostSearchedPublicSettingSerializer(setting).data
+        setting_data["bg_color"] = _synced_most_searched_bg_color(setting)
+
+        if not setting.is_active:
+            return success_response(data={"settings": setting_data, "products": []})
+
+        entries = get_resolved_most_searched_entries(setting, limit=setting.max_products or 12, preview=False)
+        products_data = [serialize_most_searched_entry(entry, request=request, include_admin_meta=False) for entry in entries]
+        return success_response(data={"settings": setting_data, "products": products_data})
+
+
+class MostSearchedProductViewAllView(APIView):
+    """Public listing endpoint for /most-searched View All page preserving ranking order."""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        from .most_searched_service import get_resolved_most_searched_entries
+
+        setting = MostSearchedProductSetting.get_settings()
+        setting_data = MostSearchedPublicSettingSerializer(setting).data
+        setting_data["bg_color"] = _synced_most_searched_bg_color(setting)
+
+        if not setting.is_active:
+            return success_response(data={"settings": setting_data, "products": []})
+
+        entries = get_resolved_most_searched_entries(setting, limit=200, preview=False)
+        products_data = [serialize_most_searched_entry(entry, request=request, include_admin_meta=False) for entry in entries]
+        return success_response(data={"settings": setting_data, "products": products_data})
+
+
+class MostSearchedProductAdminPreviewView(APIView):
+    """Admin-only preview returning resolved Most Searched products even when section is hidden."""
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+    def get(self, request):
+        from .most_searched_service import get_resolved_most_searched_entries
+
+        setting = MostSearchedProductSetting.get_settings()
+        entries = get_resolved_most_searched_entries(setting, limit=setting.max_products or 12, preview=True)
+        products_data = [serialize_most_searched_entry(entry, request=request, include_admin_meta=True) for entry in entries]
+        setting_data = MostSearchedProductSettingSerializer(setting).data
+        setting_data["bg_color"] = _synced_most_searched_bg_color(setting)
+        return success_response(data={
+            "settings": setting_data,
+            "products": products_data,
+        })
+
+
+class MostSearchedProductRefreshView(APIView):
+    """Admin action to immediately recalculate Most Searched scores from real search telemetry."""
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+    def post(self, request):
+        from .most_searched_service import (
+            calculate_most_searched_scores,
+            get_resolved_most_searched_entries,
+        )
+
+        setting = MostSearchedProductSetting.get_settings()
+        scores = calculate_most_searched_scores(setting)
+        entries = get_resolved_most_searched_entries(setting, limit=setting.max_products or 12, preview=True)
+        products_data = [serialize_most_searched_entry(entry, request=request, include_admin_meta=True) for entry in entries]
+        setting_data = MostSearchedProductSettingSerializer(setting).data
+        setting_data["bg_color"] = _synced_most_searched_bg_color(setting)
+
+        return success_response(
+            data={
+                "ranked_count": len(scores),
+                "last_refreshed_at": setting.last_refreshed_at,
+                "settings": setting_data,
+                "products": products_data,
+            },
+            message=f"Most Searched rankings recalculated ({len(scores)} eligible product(s) scored).",
+        )
+
+
+class MostSearchedProductAnalyticsView(APIView):
+    """
+    Admin-only search analytics endpoint returning genuine search frequency,
+    clicks from search, post-search visits, and top search terms.
+    """
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+    def get(self, request):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .most_searched_service import (
+            ensure_most_searched_scores_fresh,
+            get_top_search_queries_summary,
+        )
+
+        setting = ensure_most_searched_scores_fresh()
+        qs = (
+            MostSearchedProductScore.objects.select_related(
+                "product", "product__brand", "product__category", "product__pricing", "product__inventory"
+            )
+            .prefetch_related("product__images")
+            .order_by("rank", "-score")[:100]
+        )
+        scores_data = MostSearchedProductScoreAdminSerializer(qs, many=True, context={"request": request}).data
+        top_queries = get_top_search_queries_summary(window_days=setting.activity_window_days, limit=15)
+
+        cutoff = timezone.now() - timedelta(days=max(1, int(setting.activity_window_days or 30)))
+        total_search_events = ProductSearchEvent.objects.filter(created_at__gte=cutoff).count()
+        total_search_queries = SearchQueryLog.objects.filter(is_product_search=True, created_at__gte=cutoff).count()
+
+        return success_response(data={
+            "last_refreshed_at": setting.last_refreshed_at,
+            "activity_window_days": setting.activity_window_days,
+            "total_search_events": total_search_events,
+            "total_search_queries": total_search_queries,
+            "insufficient_data": len(scores_data) == 0 and total_search_events == 0,
+            "scores": scores_data,
+            "top_queries": top_queries,
+        })
+
+
+class MostSearchedActivityTrackView(APIView):
+    """
+    Bot-filtered, actor-deduplicated collector for search-result product clicks
+    ('search_click') and post-search product detail visits ('search_visit').
+    """
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        import uuid as _uuid
+        from apps.products.models import Product, ProductStatus
+        from .most_searched_service import record_product_search_interaction
+
+        product_ref = str(request.data.get("product_id") or "").strip()
+        event_type = str(request.data.get("event_type") or "").strip()
+        query = str(request.data.get("query") or "").strip()
+        result_rank = request.data.get("result_rank", 0)
+
+        if not product_ref or event_type not in (
+            ProductSearchEvent.EVENT_CLICK,
+            ProductSearchEvent.EVENT_VISIT,
+        ):
+            return error_response(
+                message="Valid 'product_id' and 'event_type' ('search_click' or 'search_visit') are required.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        product = None
+        try:
+            _uuid.UUID(product_ref)
+            product = Product.objects.filter(id=product_ref, status=ProductStatus.ACTIVE, is_deleted=False).first()
+        except ValueError:
+            product = Product.objects.filter(slug=product_ref, status=ProductStatus.ACTIVE, is_deleted=False).first()
+
+        if not product:
+            return error_response(message="Product not found.", status_code=status.HTTP_404_NOT_FOUND)
+
+        recorded = record_product_search_interaction(
+            product,
+            event_type,
+            query=query,
+            result_rank=result_rank,
+            request=request,
+        )
+        return success_response(data={"recorded": recorded})
+
+
 
 
 

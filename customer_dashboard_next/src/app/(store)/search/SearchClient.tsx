@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyProductRating } from '@/components/store/EmptyProductRating';
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -30,6 +31,7 @@ import { useStore } from '@/contexts/StoreContext';
 import { useWishlist } from '@/contexts/WishlistContext';
 import { useGuestGuard } from '@/hooks/useGuestGuard';
 import { api, getAbsoluteImageUrl } from '@/lib/api';
+import { trackSearchClick } from '@/lib/search-tracking';
 
 interface SearchClientProps {
   initialQuery?: string;
@@ -1056,7 +1058,7 @@ export default function SearchClient({
                 {/* GRID VIEW */}
                 {viewMode === 'grid' ? (
                   <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
-                    {products.map((p) => {
+                    {products.map((p, idx) => {
                       const rawImage = p.primary_image || (p.images && p.images[0]?.image);
                       const image = getAbsoluteImageUrl(rawImage) || '/images/nsk_handpiece_portrait.png';
                       const price = p.pricing ? parseFloat(p.pricing.effective_price || p.pricing.selling_price || '0') : 0;
@@ -1072,7 +1074,12 @@ export default function SearchClient({
                       return (
                         <div
                           key={p.id}
-                          onClick={() => router.push(`/products/${p.slug || p.id}`)}
+                          onClick={() => {
+                            if (q.trim()) {
+                              trackSearchClick(p.id || p.slug, q.trim(), (page - 1) * 20 + idx + 1);
+                            }
+                            router.push(`/products/${p.slug || p.id}`);
+                          }}
                           className="bg-white rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 border border-slate-200/80 hover:border-[#006670]/40 hover:shadow-xl transition-all duration-300 flex flex-col justify-between cursor-pointer group relative overflow-hidden text-left"
                         >
                           <div>
@@ -1127,7 +1134,7 @@ export default function SearchClient({
                                   </div>
                                 );
                               }
-                              return null;
+                              return <EmptyProductRating />;
                             })()}
 
                             {/* Divider Line */}
@@ -1180,7 +1187,7 @@ export default function SearchClient({
                 ) : (
                   /* LIST VIEW */
                   <div className="space-y-4">
-                    {products.map((p) => {
+                    {products.map((p, idx) => {
                       const rawImage = p.primary_image || (p.images && p.images[0]?.image);
                       const image = getAbsoluteImageUrl(rawImage) || '/images/nsk_handpiece_portrait.png';
                       const price = p.pricing ? parseFloat(p.pricing.effective_price || p.pricing.selling_price || '0') : 0;
@@ -1194,7 +1201,12 @@ export default function SearchClient({
                       return (
                         <div
                           key={p.id}
-                          onClick={() => router.push(`/products/${p.slug || p.id}`)}
+                          onClick={() => {
+                            if (q.trim()) {
+                              trackSearchClick(p.id || p.slug, q.trim(), (page - 1) * 20 + idx + 1);
+                            }
+                            router.push(`/products/${p.slug || p.id}`);
+                          }}
                           className="bg-white rounded-3xl p-5 border border-slate-200/80 hover:border-[#006670]/40 hover:shadow-lg transition-all duration-300 flex flex-col sm:flex-row items-center gap-6 cursor-pointer group relative"
                         >
                           {/* Image Box */}
@@ -1247,7 +1259,7 @@ export default function SearchClient({
                                   </div>
                                 );
                               }
-                              return null;
+                              return <EmptyProductRating />;
                             })()}
 
                             <p className="text-xs text-slate-500 line-clamp-2 font-medium">

@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyProductRating } from '@/components/store/EmptyProductRating';
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -576,7 +577,7 @@ export default function BestSellersClient() {
                                   </div>
                                 );
                               }
-                              return null;
+                              return <EmptyProductRating />;
                             })()}
                           </div>
 

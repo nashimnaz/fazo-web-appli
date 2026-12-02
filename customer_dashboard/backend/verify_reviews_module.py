@@ -11,7 +11,9 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.development")
 django.setup()
 
 from decimal import Decimal
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from apps.products.models import Product
 from apps.orders.models import Order, OrderItem, OrderStatus
 from apps.reviews.models import ProductReview, ReviewMedia, ReviewStatus, MediaType
@@ -136,4 +138,8 @@ def run_tests():
     print("=" * 70)
 
 if __name__ == "__main__":
-    run_tests()
+    if not settings.DEBUG:
+        raise SystemExit("Run review verification with development settings or use manage.py test apps.reviews.")
+    with transaction.atomic():
+        run_tests()
+        transaction.set_rollback(True)

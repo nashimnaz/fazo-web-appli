@@ -52,7 +52,7 @@ const FeaturedCombos: React.FC<FeaturedCombosProps> = ({
         }
       })
       .catch(err => {
-        console.error(err);
+        console.warn('Could not load combos:', err?.message || err);
       })
       .finally(() => {
         setLoading(false);

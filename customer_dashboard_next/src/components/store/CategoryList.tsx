@@ -58,10 +58,14 @@ interface CategoryListProps {
 
 const CategoryList: React.FC<CategoryListProps> = ({ onCategoryClick, initialCategories }) => {
   const [categories, setCategories] = useState<CategoryItem[]>(initialCategories || []);
+  const [resolvedBackend, setResolvedBackend] = useState<boolean>(
+    Boolean(initialCategories && initialCategories.length > 0)
+  );
 
   useEffect(() => {
     if (initialCategories && initialCategories.length > 0) {
       setCategories(initialCategories);
+      setResolvedBackend(true);
       return;
     }
     const getCategoryFallbackImage = (slug: string): string => {
@@ -99,6 +103,7 @@ const CategoryList: React.FC<CategoryListProps> = ({ onCategoryClick, initialCat
         const data = res.data?.data ?? res.data?.results ?? res.data ?? [];
         if (Array.isArray(data) && data.length > 0) {
           setCategories(data.map(mapHomepageCategory));
+          setResolvedBackend(true);
         } else {
           // Fallback to active parent categories
           api.get('categories/?parent__isnull=true')
@@ -108,27 +113,17 @@ const CategoryList: React.FC<CategoryListProps> = ({ onCategoryClick, initialCat
                 setCategories(cData.map(mapCategory));
               }
             })
-            .catch(() => { });
+            .catch(() => { })
+            .finally(() => setResolvedBackend(true));
         }
       })
-      .catch(() => { });
+      .catch(() => setResolvedBackend(true));
   }, [initialCategories]);
 
-  // Use static fallback when no backend categories loaded yet
-  const rawCategories = categories.length > 0 ? categories : STATIC_CATEGORIES;
-
-  // Duplicate slides if list is too small to prevent Swiper from disabling loop mode
-  const getLoopCategories = () => {
-    if (rawCategories.length === 0) return [];
-    const repeat = Math.ceil(12 / rawCategories.length);
-    const res: CategoryItem[] = [];
-    for (let i = 0; i < repeat; i++) {
-      res.push(...rawCategories);
-    }
-    return res;
-  };
-
-  const displayCategories = getLoopCategories();
+  // Only show static fallback after confirming backend did not supply categories (no dummy-to-real flash)
+  const displayCategories = categories.length > 0 ? categories : (resolvedBackend ? STATIC_CATEGORIES : []);
+  const loopDesktop = displayCategories.length >= 8;
+  const loopMobile = displayCategories.length >= 4;
 
   const handleCategoryClick = (id: string) => {
     if (onCategoryClick) {
@@ -149,7 +144,7 @@ const CategoryList: React.FC<CategoryListProps> = ({ onCategoryClick, initialCat
               Shop by Category
             </h2>
             <a
-              href="#"
+              href="/categories"
               className="group inline-flex items-center gap-1.5 text-sm font-bold text-[#006670] hover:text-[#004e56] transition-all duration-300"
             >
               <span>View All Categories</span>
@@ -170,58 +165,69 @@ const CategoryList: React.FC<CategoryListProps> = ({ onCategoryClick, initialCat
           }
         `}</style>
 
-        {/* Continuous Auto-Scrolling Swiper List */}
-        <div className="w-full px-8">
-          <Swiper
-            modules={[Autoplay]}
-            slidesPerView="auto"
-            spaceBetween={24}
-            loop={displayCategories.length > 4}
-            speed={4500}
-            autoplay={{
-              delay: 0,
-              disableOnInteraction: false,
-              pauseOnMouseEnter: false,
-            }}
-            allowTouchMove={true}
-            className="category-swiper py-8 overflow-visible"
-          >
-            {displayCategories.map((cat, idx) => (
-              <SwiperSlide key={`${cat.id}-${idx}`} style={{ width: 'auto' }}>
-                <div onClick={() => handleCategoryClick(cat.id)} className="w-[280px] bg-white border border-slate-200/80 rounded-[32px] shadow-[0_4px_16px_rgba(0,0,0,0.03)] flex flex-col h-[325px] cursor-pointer relative overflow-hidden group">
-                  {/* Top: Image Area */}
-                  <div className="w-full h-[230px] bg-slate-50 flex items-center justify-center overflow-hidden relative">
-                    <Image
-                      src={cat.image || '/images/category_materials.png'}
-                      alt={cat.title}
-                      fill
-                      sizes="280px"
-                      className="object-cover transition-transform duration-500 group-hover:scale-105"
-                      onError={(e) => {
-                        const target = e.target as HTMLImageElement;
-                        target.srcset = '';
-                        if (target && !target.src.includes('category_materials.png')) {
-                          target.src = '/images/category_materials.png';
-                        }
-                      }}
-                    />
-                  </div>
+          {/* Continuous Auto-Scrolling Swiper List */}
+          <div className="w-full px-8">
+            {displayCategories.length === 0 ? (
+              <div className="flex gap-6 py-8 overflow-hidden">
+                {[...Array(5)].map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="w-[280px] h-[325px] shrink-0 rounded-[32px] bg-white border border-slate-200/80 animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : (
+            <Swiper
+              modules={[Autoplay]}
+              slidesPerView="auto"
+              spaceBetween={24}
+              loop={loopDesktop}
+              speed={4500}
+              autoplay={loopDesktop && {
+                delay: 0,
+                disableOnInteraction: false,
+                pauseOnMouseEnter: false,
+              }}
+              allowTouchMove={true}
+              className="category-swiper py-8 overflow-visible"
+            >
+              {displayCategories.map((cat) => (
+                <SwiperSlide key={cat.id} style={{ width: 'auto' }}>
+                  <div onClick={() => handleCategoryClick(cat.id)} className="w-[280px] bg-white border border-slate-200/80 rounded-[32px] shadow-[0_4px_16px_rgba(0,0,0,0.03)] flex flex-col h-[325px] cursor-pointer relative overflow-hidden group">
+                    {/* Top: Image Area */}
+                    <div className="w-full h-[230px] bg-slate-50 flex items-center justify-center overflow-hidden relative">
+                      <Image
+                        src={cat.image || '/images/category_materials.png'}
+                        alt={cat.title}
+                        fill
+                        sizes="280px"
+                        className="object-cover transition-transform duration-500 group-hover:scale-105"
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          target.srcset = '';
+                          if (target && !target.src.includes('category_materials.png')) {
+                            target.src = '/images/category_materials.png';
+                          }
+                        }}
+                      />
+                    </div>
 
-                  {/* Bottom: Text area */}
-                  <div className="bg-white text-left px-5 pt-3.5 pb-3.5 flex flex-col justify-between flex-grow rounded-b-[32px]">
-                    <h3 className="text-[16px] font-black text-[#0F2D30] tracking-tight leading-snug font-sans line-clamp-2">
-                      {cat.title}
-                    </h3>
-                    <div className="mt-1 flex items-center gap-1.5 text-sm font-bold text-[#007C82] group-hover:text-[#004e56] transition-colors">
-                      <span>Shop Now</span>
-                      <span className="transition-transform duration-300 group-hover:translate-x-1">→</span>
+                    {/* Bottom: Text area */}
+                    <div className="bg-white text-left px-5 pt-3.5 pb-3.5 flex flex-col justify-between flex-grow rounded-b-[32px]">
+                      <h3 className="text-[16px] font-black text-[#0F2D30] tracking-tight leading-snug font-sans line-clamp-2">
+                        {cat.title}
+                      </h3>
+                      <div className="mt-1 flex items-center gap-1.5 text-sm font-bold text-[#007C82] group-hover:text-[#004e56] transition-colors">
+                        <span>Shop Now</span>
+                        <span className="transition-transform duration-300 group-hover:translate-x-1">→</span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </SwiperSlide>
-            ))}
-          </Swiper>
-        </div>
+                </SwiperSlide>
+              ))}
+            </Swiper>
+            )}
+          </div>
       </section>
 
       {/* Mobile view */}
@@ -233,7 +239,7 @@ const CategoryList: React.FC<CategoryListProps> = ({ onCategoryClick, initialCat
               Shop by Category
             </h2>
             <a
-              href="#"
+              href="/categories"
               className="group inline-flex items-center gap-1 text-xs font-bold text-[#006670] hover:text-[#004e56] transition-all"
             >
               <span>View All</span>
@@ -258,17 +264,17 @@ const CategoryList: React.FC<CategoryListProps> = ({ onCategoryClick, initialCat
             modules={[Autoplay]}
             slidesPerView={2.2}
             spaceBetween={12}
-            loop={displayCategories.length > 2}
+            loop={loopMobile}
             speed={4500}
-            autoplay={{
+            autoplay={loopMobile && {
               delay: 0,
               disableOnInteraction: false,
             }}
             allowTouchMove={true}
             className="category-swiper-mobile w-full py-4 overflow-visible"
           >
-            {displayCategories.map((cat, idx) => (
-              <SwiperSlide key={`${cat.id}-mob-${idx}`}>
+            {displayCategories.map((cat) => (
+              <SwiperSlide key={cat.id}>
                 <div onClick={() => handleCategoryClick(cat.id)} className="w-full bg-gradient-to-br from-white/45 via-[#F2FAF9]/30 to-white/40 backdrop-blur-xl border border-[#006670]/20 rounded-[20px] shadow-[0_4px_16px_rgba(0, 43, 46,0.02)] flex flex-col h-[200px] cursor-pointer relative overflow-hidden group">
                   {/* Top: Image Area */}
                   <div className="w-full h-[125px] bg-[#F5FBFB]/20 bg-[radial-gradient(circle_at_center,rgba(16,185,129,0.11)_0%,transparent_65%)] flex items-center justify-center overflow-hidden relative">

@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyProductRating } from '@/components/store/EmptyProductRating';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { ArrowLeft, Sparkles, Package, ShieldCheck, Heart, ShoppingCart, Check } from 'lucide-react';
@@ -568,13 +569,13 @@ export default function SolutionDetailPage() {
                             {name}
                           </h4>
                           <div className="flex items-center gap-2 pt-0.5">
-                            {totalReviews > 0 && rating > 0 && (
+                            {totalReviews > 0 && rating > 0 ? (
                               <div className="flex items-center gap-1 bg-amber-50 px-1.5 py-0.5 rounded text-[10px] font-bold text-amber-800 border border-amber-200/60">
                                 <span>★</span>
                                 <span>{rating.toFixed(1)}</span>
                                 <span className="text-amber-600/70">({totalReviews})</span>
                               </div>
-                            )}
+                            ) : <EmptyProductRating />}
                             <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${inStock ? 'text-emerald-700 bg-emerald-50' : 'text-rose-600 bg-rose-50'}`}>
                               {inStock ? 'In Stock' : 'Out of Stock'}
                             </span>
@@ -687,7 +688,7 @@ export default function SolutionDetailPage() {
                                 <span>{rating.toFixed(1)}</span>
                                 <span className="text-amber-600/70 font-normal hidden sm:inline">({totalReviews})</span>
                               </div>
-                            ) : <span />}
+                            ) : <EmptyProductRating />}
 
                             <span className={`text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded ${
                               inStock ? 'text-emerald-700 bg-emerald-50 border border-emerald-100' : 'text-rose-600 bg-rose-50 border border-rose-100'

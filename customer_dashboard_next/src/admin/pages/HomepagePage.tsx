@@ -1,18 +1,22 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Image as ImageIcon, Tag, Award, TrendingUp, Layers, Compass, MessageSquare, Sparkles, Flame } from 'lucide-react';
+import { Image as ImageIcon, Tag, Award, TrendingUp, Compass, MessageSquare, Sparkles, Flame, Calendar, Search } from 'lucide-react';
 import SectionHeader from '../components/SectionHeader';
 import HeroManager from '../components/homepage/HeroManager';
 import CategoryShowcaseManager from '../components/homepage/CategoryShowcaseManager';
 import BrandShowcaseManager from '../components/homepage/BrandShowcaseManager';
 import BestSellersManager from '../components/homepage/BestSellersManager';
-import FeaturedCollectionsManager from '../components/homepage/FeaturedCollectionsManager';
 import DailyOffersManager from '../components/homepage/DailyOffersManager';
-import BrandDealsManager from '../components/homepage/BrandDealsManager';
 import ExploreSolutionsAdmin from '../components/ExploreSolutionsAdmin';
 import TestimonialsManager from '../components/homepage/TestimonialsManager';
 import RecommendedManager from '../components/homepage/RecommendedManager';
+import NewArrivalsManager from '../components/homepage/NewArrivalsManager';
+import TrendingProductsManager from '../components/homepage/TrendingProductsManager';
+import MostSearchedProductsManager from '../components/homepage/MostSearchedProductsManager';
+import HomepageComboManager from '../components/homepage/HomepageComboManager';
+import CustomProductSectionsManager from '../components/homepage/CustomProductSectionsManager';
+import WebinarBannersManager from '../components/homepage/WebinarBannersManager';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Tab definitions
@@ -21,11 +25,15 @@ import RecommendedManager from '../components/homepage/RecommendedManager';
 type TabId =
   | 'hero'
   | 'categories'
+  | 'new-arrivals'
+  | 'trending'
+  | 'most-searched'
+  | 'combo-deals'
+  | 'custom-product-sections'
+  | 'webinar-banners'
   | 'daily-offers'
-  | 'brand-deals'
   | 'brands'
   | 'bestsellers'
-  | 'collections'
   | 'solutions'
   | 'testimonials'
   | 'recommended';
@@ -39,11 +47,15 @@ interface Tab {
 const TABS: Tab[] = [
   { id: 'hero', label: 'Hero', icon: <ImageIcon className="w-4 h-4" /> },
   { id: 'categories', label: 'Shop By Category', icon: <Tag className="w-4 h-4" /> },
+  { id: 'new-arrivals', label: 'New Arrivals', icon: <Sparkles className="w-4 h-4 text-teal-600" /> },
+  { id: 'trending', label: 'Trending Products', icon: <TrendingUp className="w-4 h-4 text-[#006670]" /> },
+  { id: 'most-searched', label: 'Most Searched Products', icon: <Search className="w-4 h-4 text-[#006670]" /> },
+  { id: 'combo-deals', label: 'Combo Deals', icon: <Tag className="w-4 h-4" /> },
+  { id: 'custom-product-sections', label: 'Custom Product Sections', icon: <Sparkles className="w-4 h-4" /> },
+  { id: 'webinar-banners', label: 'Webinars & Events Banner', icon: <Calendar className="w-4 h-4 text-[#006670]" /> },
   { id: 'daily-offers', label: 'Daily Offers / Deals', icon: <Flame className="w-4 h-4 text-red-500 fill-current" /> },
-  { id: 'brand-deals', label: 'Brand Deals & Offers', icon: <Award className="w-4 h-4 text-[#006670]" /> },
   { id: 'brands', label: 'Brand Logos', icon: <Award className="w-4 h-4" /> },
   { id: 'bestsellers', label: 'Best Sellers', icon: <TrendingUp className="w-4 h-4" /> },
-  { id: 'collections', label: 'Collections', icon: <Layers className="w-4 h-4" /> },
   { id: 'solutions', label: 'Explore Solutions', icon: <Compass className="w-4 h-4" /> },
   { id: 'testimonials', label: 'Testimonials', icon: <MessageSquare className="w-4 h-4" /> },
   { id: 'recommended', label: 'Recommended', icon: <Sparkles className="w-4 h-4" /> },
@@ -60,11 +72,15 @@ const HomepagePage: React.FC = () => {
     switch (activeTab) {
       case 'hero': return <HeroManager />;
       case 'categories': return <CategoryShowcaseManager />;
+      case 'new-arrivals': return <NewArrivalsManager />;
+      case 'trending': return <TrendingProductsManager />;
+      case 'most-searched': return <MostSearchedProductsManager />;
+      case 'combo-deals': return <HomepageComboManager />;
+      case 'custom-product-sections': return <CustomProductSectionsManager />;
+      case 'webinar-banners': return <WebinarBannersManager />;
       case 'daily-offers': return <DailyOffersManager />;
-      case 'brand-deals': return <BrandDealsManager />;
       case 'brands': return <BrandShowcaseManager />;
       case 'bestsellers': return <BestSellersManager />;
-      case 'collections': return <FeaturedCollectionsManager />;
       case 'solutions': return <ExploreSolutionsAdmin />;
       case 'testimonials': return <TestimonialsManager />;
       case 'recommended': return <RecommendedManager />;

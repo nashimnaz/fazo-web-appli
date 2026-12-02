@@ -651,11 +651,19 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
 CELERY_TASK_EAGER_PROPAGATES = True
 
-# Periodic Celery Beat schedule for Transactional Outbox sweeper
+# Periodic Celery Beat schedule for Transactional Outbox sweeper & Trending refresh
 CELERY_BEAT_SCHEDULE = {
     "sweep-pending-outbox-events": {
         "task": "faazo.orders.sweep_pending_outbox_events",
         "schedule": 60.0,  # Runs every 60 seconds
+    },
+    "refresh-trending-product-scores": {
+        "task": "faazo.homepage.refresh_trending_scores",
+        "schedule": 300.0,  # Respects TrendingProductSetting.refresh_interval_minutes
+    },
+    "refresh-most-searched-product-scores": {
+        "task": "faazo.homepage.refresh_most_searched_scores",
+        "schedule": 300.0,  # Respects MostSearchedProductSetting.refresh_interval_minutes
     },
 }
 

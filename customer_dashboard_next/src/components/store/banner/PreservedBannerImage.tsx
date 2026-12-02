@@ -115,6 +115,10 @@ export const PreservedBannerImage: React.FC<PreservedBannerImageProps> = ({
   const desktopUrl = getAbsoluteImageUrl(src);
   const mobileUrl = mobileSrc ? getAbsoluteImageUrl(mobileSrc) : null;
 
+  if (!desktopUrl) {
+    return null;
+  }
+
   // If aspectRatio is 'responsive', we rely on CSS classes (e.g. aspect-[...])
   const resolvedAspectRatio =
     aspectRatio === 'responsive'

@@ -80,15 +80,52 @@ export const DailyOffersSection: React.FC<DailyOffersSectionProps> = ({
   const currentIndex = Math.min(activeIndex, Math.max(0, totalOffers - 1));
   const activeOffer = previewOffer || offers[currentIndex] || offers[0];
 
+  // Multi-item / Multi-offer carousel detection
+  const isMultiOffer = totalOffers > 1;
+  const itemCount = activeOffer?.items?.length ?? 0;
+  const hasItems = itemCount > 1;
+  const isMultiItem = !isMultiOffer && hasItems;
+  const canNavigate = isMultiOffer || isMultiItem;
+  // Autoplay rotation (6s) when multiple slides exist and not hovered / in studio preview
+  useEffect(() => {
+    if (isLivePreview || !canNavigate || isHovered) return;
+    const interval = setInterval(() => {
+      if (isMultiOffer) {
+        setActiveIndex((prev) => (prev < totalOffers - 1 ? prev + 1 : 0));
+      } else if (isMultiItem) {
+        setActiveItemIndex((prev) => (prev < itemCount - 1 ? prev + 1 : 0));
+      }
+    }, 6000);
+    return () => clearInterval(interval);
+  }, [canNavigate, isMultiOffer, isMultiItem, totalOffers, itemCount, isLivePreview, isHovered]);
+
+  // Resolve preview artwork before returning an empty section.
+  const currentItem = activeOffer?.items?.[activeItemIndex] || null;
+  const rawBannerImage =
+    currentItem?.product_image ||
+    activeOffer?.desktop_image_url ||
+    activeOffer?.desktop_image ||
+    (activeOffer ? DEFAULT_BANNER_IMAGE : null);
+  const bannerImage = rawBannerImage ? getAbsoluteImageUrl(rawBannerImage) : rawBannerImage;
+  const rawMobileBannerImage =
+    currentItem?.product_image ||
+    activeOffer?.mobile_image_url ||
+    activeOffer?.mobile_image;
+  const mobileBannerImage = rawMobileBannerImage ? getAbsoluteImageUrl(rawMobileBannerImage) : null;
+  // Preview device mode
+  const isMobilePreview = previewDevice === 'mobile';
+  const effectivePreviewImage = isMobilePreview && mobileBannerImage ? mobileBannerImage : bannerImage;
+
+  // Natural aspect ratio detection for zero-cropping banner scaling
+  const { aspectRatio: naturalRatio } = useNaturalAspectRatio(
+    effectivePreviewImage || bannerImage,
+    '2048/762'
+  );
+
   if (!activeOffer) {
     return null;
   }
 
-  // Multi-item / Multi-offer carousel detection
-  const isMultiOffer = totalOffers > 1;
-  const hasItems = Boolean(activeOffer.items && activeOffer.items.length > 1);
-  const isMultiItem = !isMultiOffer && hasItems;
-  const canNavigate = isMultiOffer || isMultiItem;
   const slideItems = isMultiOffer ? offers : (activeOffer.items || []);
   const currentSlideIndex = isMultiOffer ? currentIndex : activeItemIndex;
 
@@ -121,19 +158,6 @@ export const DailyOffersSection: React.FC<DailyOffersSectionProps> = ({
     }
   };
 
-  // Autoplay rotation (6s) when multiple slides exist and not hovered / in studio preview
-  useEffect(() => {
-    if (isLivePreview || !canNavigate || isHovered) return;
-    const interval = setInterval(() => {
-      if (isMultiOffer) {
-        setActiveIndex((prev) => (prev < totalOffers - 1 ? prev + 1 : 0));
-      } else if (isMultiItem && activeOffer.items) {
-        setActiveItemIndex((prev) => (prev < activeOffer.items!.length - 1 ? prev + 1 : 0));
-      }
-    }, 6000);
-    return () => clearInterval(interval);
-  }, [canNavigate, isMultiOffer, isMultiItem, totalOffers, activeOffer.items, isLivePreview, isHovered]);
-
   // Touch handlers for mobile swipe
   const handleTouchStart = (e: React.TouchEvent) => {
     setTouchStart(e.targetTouches[0].clientX);
@@ -165,33 +189,10 @@ export const DailyOffersSection: React.FC<DailyOffersSectionProps> = ({
   const countdownBgColor = activeOffer.countdown_bg_color || '#002B30';
   const countdownTextColor = activeOffer.countdown_text_color || '#FFFFFF';
 
-  // Image & Layout configuration
-  const currentItem = activeOffer.items?.[activeItemIndex] || null;
-  const rawBannerImage =
-    currentItem?.product_image ||
-    activeOffer.desktop_image_url ||
-    activeOffer.desktop_image ||
-    DEFAULT_BANNER_IMAGE;
-  const bannerImage = rawBannerImage ? getAbsoluteImageUrl(rawBannerImage) : rawBannerImage;
-  const rawMobileBannerImage =
-    currentItem?.product_image ||
-    activeOffer.mobile_image_url ||
-    activeOffer.mobile_image;
-  const mobileBannerImage = rawMobileBannerImage ? getAbsoluteImageUrl(rawMobileBannerImage) : null;
   const imagePos = activeOffer.image_position || 'right'; // 'left' | 'right' | 'center'
   const isBackgroundMode = imagePos === 'center';
   const isImageLeft = imagePos === 'left';
   const imageFit = activeOffer.image_fit || 'contain';
-
-  // Preview device mode
-  const isMobilePreview = previewDevice === 'mobile';
-  const effectivePreviewImage = isMobilePreview && mobileBannerImage ? mobileBannerImage : bannerImage;
-
-  // Natural aspect ratio detection for zero-cropping banner scaling
-  const { aspectRatio: naturalRatio } = useNaturalAspectRatio(
-    effectivePreviewImage || bannerImage,
-    '2048/762'
-  );
 
   // Font resolution
   const bannerFontFamily = getFontFamilyCss(activeOffer.font_family);

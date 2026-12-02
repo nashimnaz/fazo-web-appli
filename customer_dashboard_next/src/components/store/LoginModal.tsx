@@ -166,6 +166,19 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
     };
   }, [isOpen, mode]);
 
+  const googleButtonContainer = React.useRef<HTMLDivElement>(null);
+  const [googleButtonWidth, setGoogleButtonWidth] = useState(280);
+
+  useEffect(() => {
+    const container = googleButtonContainer.current;
+    if (!isOpen || mode !== 'login' || !hasGoogleClientId || !container) return;
+    const updateWidth = () => setGoogleButtonWidth(Math.min(400, Math.floor(container.clientWidth)));
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [isOpen, mode, hasGoogleClientId]);
+
   if (!isOpen) return null;
 
   const resetForm = () => {
@@ -418,6 +431,17 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
   const inputBase = "w-full border border-slate-200 rounded-xl text-xs md:text-sm font-medium text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:border-[#006670] focus:ring-2 focus:ring-[#006670]/10 transition-all placeholder:text-slate-400 pl-8.5 md:pl-10 pr-4 py-1.5 md:py-2.5";
   const labelBase = "block text-[11px] md:text-[13px] font-semibold text-slate-700 mb-0.5 md:mb-1";
 
+  const signInInputBase = "w-full min-h-12 md:min-h-13 border border-slate-200 rounded-xl text-base font-medium text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:border-[#006670] focus:ring-2 focus:ring-[#006670]/10 transition-all placeholder:text-slate-400 pl-10 pr-4 py-2.5";
+
+  const handleBack = () => {
+    if (mode !== 'login') {
+      handleModeChange('login');
+      return;
+    }
+    onClose();
+    resetForm();
+  };
+
   // ─── Left panel trust badges ────────────────────────────────────────────
   const trustBadges = [
     { Icon: Shield, label: '100% Genuine\nProducts' },
@@ -478,8 +502,16 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
             />
           </div>
 
+          <button
+            type="button"
+            onClick={handleBack}
+            className="absolute left-4 top-4 z-20 inline-flex min-h-8 items-center gap-1 rounded-full border border-slate-200 bg-white/90 px-2.5 text-xs font-bold text-[#006670] shadow-xs transition-colors hover:bg-white"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> {mode === 'login' ? 'Back' : 'Back to Sign In'}
+          </button>
+
           {/* Top: Logo + Tagline */}
-          <div className="relative z-10 p-6 pb-0">
+          <div className="relative z-10 px-6 pt-17 pb-0">
             <img
               src="/images/faazo-logo.png"
               alt="FAAZO Logo"
@@ -550,16 +582,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
               <X className="w-4 h-4" />
             </button>
 
-            {/* Back Button */}
-            {mode !== 'login' && (
-              <button
-                type="button"
-                onClick={() => handleModeChange('login')}
-                className="absolute top-[max(calc(env(safe-area-inset-top,0px)+0.5rem),0.75rem)] left-3.5 z-30 text-[#006670] hover:text-[#004e56] text-xs font-bold flex items-center gap-1 cursor-pointer bg-white/90 backdrop-blur-md px-3 py-1 rounded-full border border-[#006670]/20 shadow-xs active:scale-95 transition-transform"
-              >
-                ← Back to Sign In
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleBack}
+              className="absolute top-[max(calc(env(safe-area-inset-top,0px)+0.5rem),0.75rem)] left-3.5 z-30 inline-flex min-h-8 items-center gap-1 rounded-full border border-[#006670]/20 bg-white/90 px-2.5 text-xs font-bold text-[#006670] shadow-xs backdrop-blur-md transition-colors hover:bg-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> {mode === 'login' ? 'Back' : 'Back to Sign In'}
+            </button>
 
             {/* Banner Text */}
             <div className="relative z-10 pt-4">
@@ -673,13 +702,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
               <form onSubmit={handleLoginSubmit} className="space-y-2.5 md:space-y-4">
                 {/* Email */}
                 <div>
-                  <label className={labelBase}>Email Address</label>
+                  <label className={labelBase} htmlFor="store-sign-in-email">Email Address</label>
                   <div className="relative">
                     <Mail className="absolute left-2.5 md:left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 md:w-4 md:h-4 text-slate-400 pointer-events-none" />
                     <input
-                      type="email" required value={email}
+                      id="store-sign-in-email" type="email" autoComplete="username" required value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className={inputBase} placeholder="Enter your email"
+                      className={signInInputBase} placeholder="Enter your email"
                     />
                   </div>
                   {fieldErrors.email && <p className="mt-1 text-[11px] md:text-xs text-rose-500">{fieldErrors.email[0]}</p>}
@@ -688,7 +717,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                 {/* Password */}
                 <div>
                   <div className="flex items-center justify-between mb-0.5 md:mb-1">
-                    <label className="text-[11px] md:text-[13px] font-semibold text-slate-700">Password</label>
+                    <label htmlFor="store-sign-in-password" className="text-[11px] md:text-[13px] font-semibold text-slate-700">Password</label>
                     <button type="button" onClick={() => handleModeChange('forgot-password')}
                       className="text-[11px] md:text-[13px] font-semibold text-[#006670] hover:underline cursor-pointer">
                       Forgot Password?
@@ -697,9 +726,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                   <div className="relative">
                     <Lock className="absolute left-2.5 md:left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 md:w-4 md:h-4 text-slate-400 pointer-events-none" />
                     <input
-                      type={showPassword ? 'text' : 'password'} required value={password}
+                      id="store-sign-in-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className={`${inputBase} pr-10`} placeholder="Enter your password"
+                      className={`${signInInputBase} pr-11`} placeholder="Enter your password"
                     />
                     <button type="button" onClick={() => setShowPassword(!showPassword)}
                       className="absolute right-2.5 md:right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer">
@@ -720,7 +749,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
 
                 {/* Sign In CTA */}
                 <button type="submit" disabled={isSubmitting}
-                  className="w-full bg-[#006670] hover:bg-[#004e56] active:bg-[#003d44] text-white font-bold text-xs md:text-sm py-2 md:py-2.5 rounded-xl transition-all duration-300 shadow-md hover:shadow-lg disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5 md:gap-2 tracking-wide"
+                  className="w-full bg-[#006670] hover:bg-[#004e56] active:bg-[#003d44] text-white font-bold text-base min-h-12 md:min-h-13 py-2.5 rounded-xl transition-all duration-300 shadow-md hover:shadow-lg disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5 md:gap-2 tracking-wide"
                 >
                   {isSubmitting ? 'Signing In...' : (<>Sign In <ArrowRight className="w-3.5 h-3.5 md:w-4 md:h-4" /></>)}
                 </button>
@@ -733,22 +762,22 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
                 </div>
 
                 {/* Google Sign-In Official Button Container */}
-                <div className="flex justify-center w-full my-1">
+                <div ref={googleButtonContainer} className="flex min-h-12 w-full items-center justify-center my-1">
                   {hasGoogleClientId ? (
                     <GoogleLogin
                       onSuccess={handleGoogleSuccess}
                       onError={() => setApiError('Google Sign-In failed or was cancelled.')}
                       theme="outline"
                       shape="pill"
-                      size="medium"
-                      width="320"
+                      size="large"
+                      width={String(googleButtonWidth)}
                       text="continue_with"
                     />
                   ) : (
                     <button
                       type="button"
                       onClick={() => setApiError('Google Client ID is missing. Please add your Google Client ID to NEXT_PUBLIC_GOOGLE_CLIENT_ID in .env.local.')}
-                      className="w-full flex items-center justify-center gap-2 border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs py-2 md:py-2.5 px-4 rounded-xl transition-all shadow-2xs cursor-pointer"
+                      className="w-full flex items-center justify-center gap-2 border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-base min-h-12 md:min-h-13 py-2.5 px-4 rounded-xl transition-all shadow-2xs cursor-pointer"
                     >
                       <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                         <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />

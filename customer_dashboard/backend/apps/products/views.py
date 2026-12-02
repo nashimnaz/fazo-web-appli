@@ -143,6 +143,21 @@ class ProductViewSet(BaseModelViewSet):
             qs = qs.order_by("-created_at")
 
         suggestions_qs = list(qs[:8])
+        if q:
+            try:
+                referer = (request.META.get("HTTP_REFERER") or "").lower()
+                if "/admin" not in referer and request.query_params.get("skip_track") != "1":
+                    from apps.homepage.most_searched_service import record_search_results
+                    from apps.homepage.models import SearchQueryLog
+                    record_search_results(
+                        q,
+                        suggestions_qs,
+                        request=request,
+                        source=SearchQueryLog.SOURCE_SUGGESTIONS,
+                        max_impressions=len(suggestions_qs),
+                    )
+            except Exception:
+                pass
         serializer = ProductSuggestionSerializer(suggestions_qs, many=True, context={"request": request})
         return success_response(data=serializer.data)
 
@@ -333,9 +348,36 @@ class ProductViewSet(BaseModelViewSet):
     def perform_update(self, serializer):
         serializer.save(updated_by=self.request.user)
 
+    def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
+        q_param = request.query_params.get("q", "").strip()
+        if q_param and self.paginator is not None:
+            try:
+                referer = (request.META.get("HTTP_REFERER") or "").lower()
+                if "/admin" not in referer and request.query_params.get("skip_track") != "1":
+                    matched = list(self.paginator.page.object_list)
+                    from apps.homepage.most_searched_service import record_search_results
+                    from apps.homepage.models import SearchQueryLog
+                    record_search_results(
+                        q_param,
+                        matched,
+                        request=request,
+                        source=SearchQueryLog.SOURCE_SEARCH,
+                        max_impressions=len(matched),
+                    )
+            except Exception:
+                pass
+        return response
+
     def retrieve(self, request, *args, **kwargs):
         """GET /api/v1/products/{slug}/ — return product wrapped in standard envelope."""
         instance = self.get_object()
+        try:
+            from apps.homepage.models import ProductActivityEvent
+            from apps.homepage.trending_service import record_product_activity
+            record_product_activity(instance, ProductActivityEvent.EVENT_VIEW, request=request)
+        except Exception:
+            pass
         serializer = self.get_serializer(instance)
         return success_response(data=serializer.data)
 

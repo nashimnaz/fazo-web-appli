@@ -69,6 +69,18 @@ class CartView(APIView):
                 if serializer.is_valid():
                     serializer.save()
                     synced_count += 1
+                    try:
+                        from apps.homepage.models import ProductActivityEvent
+                        from apps.homepage.trending_service import record_product_activity
+                        record_product_activity(
+                            product,
+                            ProductActivityEvent.EVENT_CART_ADD,
+                            request=request,
+                            user=request.user,
+                            quantity=qty,
+                        )
+                    except Exception:
+                        pass
                 else:
                     errors.append({prod_id: serializer.errors})
             except Exception as e:
@@ -129,6 +141,19 @@ class CartAddView(APIView):
             existing_item.save(update_fields=["quantity"])
         else:
             CartItem.objects.create(cart=cart, product=product, quantity=target_qty)
+
+        try:
+            from apps.homepage.models import ProductActivityEvent
+            from apps.homepage.trending_service import record_product_activity
+            record_product_activity(
+                product,
+                ProductActivityEvent.EVENT_CART_ADD,
+                request=request,
+                user=request.user,
+                quantity=qty,
+            )
+        except Exception:
+            pass
 
         cart_serializer = CartSerializer(cart, context={"request": request})
         return success_response(data=cart_serializer.data, message="Product added to cart.")

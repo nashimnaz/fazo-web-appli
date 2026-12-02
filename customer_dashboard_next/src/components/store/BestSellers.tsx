@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyProductRating } from '@/components/store/EmptyProductRating';
 import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { Swiper, SwiperSlide } from 'swiper/react';
@@ -67,14 +68,21 @@ const STATIC_BEST_SELLERS: ProductItem[] = [
   },
 ];
 
-const BestSellers: React.FC<BestSellersProps> = ({ 
+const BestSellers: React.FC<BestSellersProps> = ({
   onProductClick,
   initialProducts
 }) => {
   const [products, setProducts] = useState<ProductItem[]>(initialProducts || []);
+  const [resolvedBackend, setResolvedBackend] = useState<boolean>(
+    Boolean(initialProducts && initialProducts.length > 0)
+  );
 
   useEffect(() => {
-    if (initialProducts && initialProducts.length > 0) return;
+    if (initialProducts && initialProducts.length > 0) {
+      setProducts(initialProducts);
+      setResolvedBackend(true);
+      return;
+    }
     const mapBestSeller = (b: any): ProductItem => {
       const price = b.pricing ? parseFloat(b.pricing.effective_price || b.pricing.selling_price || '0') : 0;
       const rawRating = b.average_rating ?? b.avg_rating ?? b.rating;
@@ -82,13 +90,13 @@ const BestSellers: React.FC<BestSellersProps> = ({
       const rawReviews = b.total_reviews ?? b.reviews_count ?? b.review_count ?? b.reviews;
       const reviews = rawReviews !== undefined && rawReviews !== null ? parseInt(String(rawReviews), 10) : 0;
       return {
-        id:       b.product_slug ?? b.product,
-        title:    b.display_heading || b.product_name,
+        id: b.product_slug ?? b.product,
+        title: b.display_heading || b.product_name,
         subtitle: b.display_short_description || '',
-        price:    price,
-        rating:   rating,
-        reviews:  reviews,
-        image:    getAbsoluteImageUrl(b.display_image_url) || '/images/nsk_handpiece_portrait.png',
+        price: price,
+        rating: rating,
+        reviews: reviews,
+        image: getAbsoluteImageUrl(b.display_image_url) || '/images/nsk_handpiece_portrait.png',
       };
     };
 
@@ -99,13 +107,13 @@ const BestSellers: React.FC<BestSellersProps> = ({
       const rawReviews = p.total_reviews ?? p.reviews_count ?? p.review_count ?? p.reviews;
       const reviews = rawReviews !== undefined && rawReviews !== null ? parseInt(String(rawReviews), 10) : 0;
       return {
-        id:       p.slug,
-        title:    p.name,
+        id: p.slug,
+        title: p.name,
         subtitle: p.short_description || '',
-        price:    price,
-        rating:   rating,
-        reviews:  reviews,
-        image:    getAbsoluteImageUrl(p.primary_image) || '/images/nsk_handpiece_portrait.png',
+        price: price,
+        rating: rating,
+        reviews: reviews,
+        image: getAbsoluteImageUrl(p.primary_image) || '/images/nsk_handpiece_portrait.png',
       };
     };
 
@@ -114,6 +122,7 @@ const BestSellers: React.FC<BestSellersProps> = ({
         const data = res.data?.data ?? res.data?.results ?? res.data ?? [];
         if (Array.isArray(data) && data.length > 0) {
           setProducts(data.map(mapBestSeller));
+          setResolvedBackend(true);
         } else {
           // Fallback to active catalog products
           api.get('products/?page_size=10')
@@ -123,21 +132,22 @@ const BestSellers: React.FC<BestSellersProps> = ({
                 setProducts(pData.map(mapProductToBestSeller));
               }
             })
-            .catch(() => {});
+            .catch(() => { })
+            .finally(() => setResolvedBackend(true));
         }
       })
-      .catch(() => {});
+      .catch(() => setResolvedBackend(true));
   }, [initialProducts]);
 
-  const displayProducts = products.length > 0 ? products : STATIC_BEST_SELLERS;
+  const displayProducts = products.length > 0 ? products : (resolvedBackend ? STATIC_BEST_SELLERS : []);
 
   return (
     <>
       {/* Desktop view */}
-      <section 
-        className="hidden md:block w-full py-12 lg:py-16 select-none overflow-hidden relative" 
-        id="products" 
-        style={{ 
+      <section
+        className="hidden md:block w-full py-12 lg:py-16 select-none overflow-hidden relative"
+        id="products"
+        style={{
           perspective: '1400px',
           backgroundColor: '#F8FAFC',
           backgroundImage: `
@@ -269,8 +279,8 @@ const BestSellers: React.FC<BestSellersProps> = ({
                                 <Star
                                   key={i}
                                   className={`w-3 h-3 ${i < Math.round(prod.rating!)
-                                      ? 'fill-amber-400 stroke-amber-400'
-                                      : 'stroke-slate-300 fill-none'
+                                    ? 'fill-amber-400 stroke-amber-400'
+                                    : 'stroke-slate-300 fill-none'
                                     }`}
                                 />
                               ))}
@@ -280,21 +290,7 @@ const BestSellers: React.FC<BestSellersProps> = ({
                               <span className="text-slate-400 font-medium ml-0.5">({prod.reviews})</span>
                             </span>
                           </div>
-                        ) : (
-                          <div className="flex items-center justify-center gap-1 mt-1">
-                            <div className="flex items-center text-slate-300">
-                              {[...Array(5)].map((_, i) => (
-                                <Star
-                                  key={i}
-                                  className="w-3 h-3 stroke-slate-300 fill-none"
-                                />
-                              ))}
-                            </div>
-                            <span className="text-[10px] font-medium text-slate-400">
-                              No reviews yet
-                            </span>
-                          </div>
-                        )}
+                        ) : <EmptyProductRating className="mt-1 justify-center" />}
                       </div>
 
                     </div>
@@ -324,8 +320,8 @@ const BestSellers: React.FC<BestSellersProps> = ({
       </section>
 
       {/* Mobile view */}
-      <section 
-        className="block md:hidden w-full py-8 select-none overflow-hidden relative" 
+      <section
+        className="block md:hidden w-full py-8 select-none overflow-hidden relative"
         id="products-mobile"
         style={{
           backgroundColor: '#F8FAFC',
@@ -409,8 +405,8 @@ const BestSellers: React.FC<BestSellersProps> = ({
                                 <Star
                                   key={i}
                                   className={`w-2.5 h-2.5 ${i < Math.round(prod.rating!)
-                                      ? 'fill-amber-400 stroke-amber-400'
-                                      : 'stroke-slate-300 fill-none'
+                                    ? 'fill-amber-400 stroke-amber-400'
+                                    : 'stroke-slate-300 fill-none'
                                     }`}
                                 />
                               ))}
@@ -420,21 +416,7 @@ const BestSellers: React.FC<BestSellersProps> = ({
                               <span className="text-slate-400 font-medium ml-0.5">({prod.reviews})</span>
                             </span>
                           </div>
-                        ) : (
-                          <div className="flex items-center justify-center gap-1 mt-1">
-                            <div className="flex items-center text-slate-300">
-                              {[...Array(5)].map((_, i) => (
-                                <Star
-                                  key={i}
-                                  className="w-2.5 h-2.5 stroke-slate-300 fill-none"
-                                />
-                              ))}
-                            </div>
-                            <span className="text-[10px] font-medium text-slate-400">
-                              No reviews yet
-                            </span>
-                          </div>
-                        )}
+                        ) : <EmptyProductRating className="mt-1 justify-center" />}
                       </div>
                     </div>
                   </SwiperSlide>

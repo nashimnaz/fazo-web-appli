@@ -41,6 +41,7 @@ app.autodiscover_tasks([
     "apps.orders",           # apps/orders/tasks.py  → faazo.orders.*
     "apps.shipping",         # apps/shipping/tasks.py → faazo.shipping.*
     "apps.returns",          # apps/returns/tasks.py → faazo.returns.*
+    "apps.homepage",         # apps/homepage/tasks.py → faazo.homepage.*
 ])
 
 

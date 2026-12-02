@@ -60,7 +60,7 @@ export const fetchCategoriesTree = () => {
       }
     })
     .catch(err => {
-      console.error('Failed to load categories tree:', err);
+      console.warn('Could not load categories tree:', err?.message || err);
     });
 };
 

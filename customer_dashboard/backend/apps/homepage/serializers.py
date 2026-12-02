@@ -29,6 +29,17 @@ from .models import (
     BrandDeal,
     BrandDealProduct,
     UniversalBanner,
+    NewArrivalSetting,
+    NewArrivalProduct,
+    WebinarBannerSetting,
+    WebinarBanner,
+    TrendingProductSetting,
+    TrendingCuratedProduct,
+    TrendingProductScore,
+    ShopByBrandSetting,
+    MostSearchedProductSetting,
+    MostSearchedCuratedProduct,
+    MostSearchedProductScore,
 )
 
 
@@ -251,13 +262,15 @@ class HomepageCategoryWriteSerializer(serializers.ModelSerializer):
 class HomepageBrandReadSerializer(serializers.ModelSerializer):
     brand_name = serializers.CharField(source="brand.name", read_only=True)
     brand_slug = serializers.CharField(source="brand.slug", read_only=True)
+    brand_is_active = serializers.BooleanField(source="brand.is_active", read_only=True)
+    product_count = serializers.IntegerField(read_only=True, default=0)
     logo_url   = serializers.SerializerMethodField()
 
     class Meta:
         model  = HomepageBrand
         fields = [
-            "id", "brand", "brand_name", "brand_slug",
-            "logo_url", "sort_order", "is_visible",
+            "id", "brand", "brand_name", "brand_slug", "brand_is_active",
+            "product_count", "logo_url", "sort_order", "is_visible",
         ]
 
     def get_logo_url(self, obj):
@@ -267,6 +280,26 @@ class HomepageBrandReadSerializer(serializers.ModelSerializer):
         if obj.brand.logo:
             return abs_image_url(request, obj.brand.logo)
         return None
+
+
+class ShopByBrandSettingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ShopByBrandSetting
+        fields = [
+            "id", "title", "is_active", "max_brands", "display_order",
+            "view_all_url", "show_product_count", "bg_color",
+            "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+
+class ShopByBrandPublicSettingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ShopByBrandSetting
+        fields = [
+            "title", "is_active", "max_brands", "display_order",
+            "view_all_url", "show_product_count", "bg_color",
+        ]
 
 
 class HomepageBrandWriteSerializer(serializers.ModelSerializer):
@@ -514,6 +547,8 @@ class LimitedTimeOfferReadSerializer(serializers.ModelSerializer):
     product_slug = serializers.CharField(source="product.slug", read_only=True, allow_null=True)
     product_name = serializers.CharField(source="product.name", read_only=True, allow_null=True)
     product_sku = serializers.CharField(source="product.sku", read_only=True, allow_null=True)
+    average_rating = serializers.DecimalField(source="product.average_rating", max_digits=3, decimal_places=2, read_only=True, allow_null=True)
+    total_reviews = serializers.IntegerField(source="product.total_reviews", read_only=True, allow_null=True)
     stock_quantity = serializers.SerializerMethodField()
     banner_image_url = serializers.SerializerMethodField()
     image = serializers.SerializerMethodField()
@@ -538,7 +573,7 @@ class LimitedTimeOfferReadSerializer(serializers.ModelSerializer):
             "image", "offer_text", "start_date", "end_date",
             "cta_text", "cta_link", "sort_order", "is_featured", "is_active",
             "visual_layout",
-            "pricing", "inventory", "created_at",
+            "pricing", "inventory", "average_rating", "total_reviews", "created_at",
         ]
 
     def get_original_price(self, obj):
@@ -592,7 +627,11 @@ class LimitedTimeOfferReadSerializer(serializers.ModelSerializer):
         if obj.banner_image:
             return abs_image_url(self.context.get("request"), obj.banner_image)
         if obj.product:
-            primary = obj.product.primary_image
+            images = getattr(obj.product, "homepage_offer_images", None)
+            if images is None:
+                primary = obj.product.primary_image
+            else:
+                primary = next((image for image in images if image.is_primary), images[0] if images else None)
             if primary and primary.image:
                 return abs_image_url(self.context.get("request"), primary.image)
         return ""
@@ -1600,6 +1639,388 @@ class UniversalBannerWriteSerializer(serializers.ModelSerializer):
 
     def get_mobile_image_url(self, obj):
         return abs_image_url(self.context.get("request"), obj.mobile_image)
+
+
+# ============================================================
+# 11. New Arrivals Serializers
+# ============================================================
+
+class NewArrivalSettingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NewArrivalSetting
+        fields = [
+            "id", "title", "subtitle", "is_active", "bg_color",
+            "show_badge", "badge_text", "max_products", "view_all_url",
+            "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+
+class NewArrivalProductReadSerializer(serializers.ModelSerializer):
+    product_id = serializers.CharField(source="product.id", read_only=True)
+    product_slug = serializers.CharField(source="product.slug", read_only=True)
+    product_name = serializers.CharField(source="product.name", read_only=True)
+    product_sku = serializers.CharField(source="product.sku", read_only=True)
+    product_image = serializers.SerializerMethodField()
+    brand_name = serializers.SerializerMethodField()
+    category_name = serializers.SerializerMethodField()
+    category_slug = serializers.SerializerMethodField()
+    short_description = serializers.CharField(source="product.short_description", read_only=True, default="")
+    pricing = ProductPricingInlineSerializer(source="product.pricing", read_only=True, allow_null=True)
+    inventory = ProductInventoryInlineSerializer(source="product.inventory", read_only=True, allow_null=True)
+    average_rating = serializers.DecimalField(source="product.average_rating", max_digits=3, decimal_places=2, read_only=True)
+    total_reviews = serializers.IntegerField(source="product.total_reviews", read_only=True)
+
+    class Meta:
+        model = NewArrivalProduct
+        fields = [
+            "id", "product", "product_id", "product_slug", "product_name",
+            "product_sku", "product_image", "brand_name", "category_name",
+            "category_slug", "short_description", "pricing", "inventory",
+            "average_rating", "total_reviews", "sort_order", "is_active",
+            "custom_badge", "created_at", "updated_at",
+        ]
+
+    def get_product_image(self, obj):
+        request = self.context.get("request")
+        primary = getattr(obj.product, "primary_image", None)
+        if primary and primary.image:
+            return abs_image_url(request, primary.image)
+        first_img = obj.product.images.first() if hasattr(obj.product, "images") else None
+        if first_img and first_img.image:
+            return abs_image_url(request, first_img.image)
+        return None
+
+    def get_brand_name(self, obj):
+        return obj.product.brand.name if obj.product.brand else ""
+
+    def get_category_name(self, obj):
+        return obj.product.category.name if obj.product.category else ""
+
+    def get_category_slug(self, obj):
+        return obj.product.category.slug if obj.product.category else ""
+
+
+class NewArrivalProductWriteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NewArrivalProduct
+        fields = ["id", "product", "sort_order", "is_active", "custom_badge"]
+        read_only_fields = ["id"]
+
+
+# ============================================================
+# 12. Webinars & Events Image-Only Banner Serializers
+# ============================================================
+
+class WebinarBannerSettingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WebinarBannerSetting
+        fields = ["id", "is_section_enabled", "created_at", "updated_at"]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+
+class WebinarBannerReadSerializer(serializers.ModelSerializer):
+    desktop_image_url = serializers.SerializerMethodField()
+    mobile_image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = WebinarBanner
+        fields = [
+            "id",
+            "desktop_image_url",
+            "mobile_image_url",
+            "destination_url",
+            "placement",
+            "status",
+            "is_active",
+            "sort_order",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_desktop_image_url(self, obj):
+        if obj.desktop_image.name == "bundled/faazo-clinical-equipment-banner.webp":
+            return "/images/faazo-clinical-equipment-banner.webp"
+        return abs_image_url(self.context.get("request"), obj.desktop_image)
+
+    def get_mobile_image_url(self, obj):
+        return abs_image_url(self.context.get("request"), obj.mobile_image)
+
+
+class WebinarBannerWriteSerializer(serializers.ModelSerializer):
+    desktop_image = FlexibleImageField(required=False, allow_null=True)
+    mobile_image = FlexibleImageField(required=False, allow_null=True)
+    destination_url = serializers.CharField(required=False, allow_blank=True, default="")
+    desktop_image_url = serializers.SerializerMethodField(read_only=True)
+    mobile_image_url = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = WebinarBanner
+        fields = [
+            "id",
+            "desktop_image",
+            "desktop_image_url",
+            "mobile_image",
+            "mobile_image_url",
+            "destination_url",
+            "placement",
+            "status",
+            "is_active",
+            "sort_order",
+        ]
+        read_only_fields = ["id", "desktop_image_url", "mobile_image_url"]
+
+    def get_desktop_image_url(self, obj):
+        if obj.desktop_image.name == "bundled/faazo-clinical-equipment-banner.webp":
+            return "/images/faazo-clinical-equipment-banner.webp"
+        return abs_image_url(self.context.get("request"), obj.desktop_image)
+
+    def get_mobile_image_url(self, obj):
+        return abs_image_url(self.context.get("request"), obj.mobile_image)
+
+
+# ============================================================
+# 13. Trending Products Serializers
+# ============================================================
+
+def _extract_product_card_image(product, request=None):
+    if "images" in getattr(product, "_prefetched_objects_cache", {}):
+        images = list(product.images.all())
+        first = images[0] if images else None
+        primary = next((image for image in images if image.is_primary), first)
+        return abs_image_url(request, primary.image if primary and primary.image else first.image if first else None)
+    primary = getattr(product, "primary_image", None)
+    if primary and primary.image:
+        return abs_image_url(request, primary.image)
+    first_img = product.images.first() if hasattr(product, "images") else None
+    if first_img and first_img.image:
+        return abs_image_url(request, first_img.image)
+    return None
+
+
+def serialize_trending_entry(entry, request=None, include_admin_meta: bool = False) -> dict:
+    """
+    Serialize a resolved Trending product entry using the exact storefront card shape
+    as NewArrivalProductReadSerializer (zero internal analytics exposed to public callers).
+    """
+    product = entry["product"]
+    pricing_obj = getattr(product, "pricing", None)
+    inventory_obj = getattr(product, "inventory", None)
+
+    data = {
+        "id": str(product.id),
+        "product": str(product.id),
+        "product_id": str(product.id),
+        "product_slug": product.slug,
+        "product_name": product.name,
+        "product_sku": product.sku,
+        "product_image": _extract_product_card_image(product, request),
+        "brand_name": product.brand.name if product.brand else "",
+        "category_name": product.category.name if product.category else "",
+        "category_slug": product.category.slug if product.category else "",
+        "short_description": product.short_description or "",
+        "pricing": ProductPricingInlineSerializer(pricing_obj).data if pricing_obj else None,
+        "inventory": ProductInventoryInlineSerializer(inventory_obj).data if inventory_obj else None,
+        "average_rating": str(product.average_rating) if product.average_rating is not None else "0.00",
+        "total_reviews": int(product.total_reviews or 0),
+        "custom_badge": entry.get("custom_badge") or "",
+    }
+
+    if include_admin_meta:
+        score_entry = entry.get("score_entry")
+        data["source"] = entry.get("source") or "automatic"
+        data["trending_score"] = str(score_entry.score) if score_entry else None
+        data["trending_rank"] = score_entry.rank if score_entry else None
+
+    return data
+
+
+class TrendingPublicSettingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TrendingProductSetting
+        fields = [
+            "title", "subtitle", "is_active", "display_order",
+            "bg_color", "show_badge", "badge_text", "max_products",
+            "view_all_url", "selection_mode",
+        ]
+
+
+class TrendingProductSettingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TrendingProductSetting
+        fields = [
+            "id", "title", "subtitle", "is_active", "display_order",
+            "bg_color", "show_badge", "badge_text", "max_products",
+            "view_all_url", "selection_mode", "activity_window_days",
+            "min_activity_threshold", "refresh_interval_minutes",
+            "max_pinned_products", "weight_purchases", "weight_cart",
+            "weight_views", "weight_wishlist", "exclude_out_of_stock",
+            "last_refreshed_at", "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "last_refreshed_at", "created_at", "updated_at"]
+
+
+class TrendingCuratedProductReadSerializer(serializers.ModelSerializer):
+    product_id = serializers.CharField(source="product.id", read_only=True)
+    product_slug = serializers.CharField(source="product.slug", read_only=True)
+    product_name = serializers.CharField(source="product.name", read_only=True)
+    product_sku = serializers.CharField(source="product.sku", read_only=True)
+    product_status = serializers.CharField(source="product.status", read_only=True)
+    product_image = serializers.SerializerMethodField()
+    brand_name = serializers.SerializerMethodField()
+    category_name = serializers.SerializerMethodField()
+    category_slug = serializers.SerializerMethodField()
+    short_description = serializers.CharField(source="product.short_description", read_only=True, default="")
+    pricing = ProductPricingInlineSerializer(source="product.pricing", read_only=True, allow_null=True)
+    inventory = ProductInventoryInlineSerializer(source="product.inventory", read_only=True, allow_null=True)
+    average_rating = serializers.DecimalField(source="product.average_rating", max_digits=3, decimal_places=2, read_only=True)
+    total_reviews = serializers.IntegerField(source="product.total_reviews", read_only=True)
+
+    class Meta:
+        model = TrendingCuratedProduct
+        fields = [
+            "id", "product", "product_id", "product_slug", "product_name",
+            "product_sku", "product_status", "product_image", "brand_name",
+            "category_name", "category_slug", "short_description", "pricing",
+            "inventory", "average_rating", "total_reviews", "rule_type",
+            "sort_order", "is_active", "custom_badge", "created_at", "updated_at",
+        ]
+
+    def get_product_image(self, obj):
+        return _extract_product_card_image(obj.product, self.context.get("request"))
+
+    def get_brand_name(self, obj):
+        return obj.product.brand.name if obj.product.brand else ""
+
+    def get_category_name(self, obj):
+        return obj.product.category.name if obj.product.category else ""
+
+    def get_category_slug(self, obj):
+        return obj.product.category.slug if obj.product.category else ""
+
+
+class TrendingCuratedProductWriteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TrendingCuratedProduct
+        fields = ["id", "product", "rule_type", "sort_order", "is_active", "custom_badge"]
+        read_only_fields = ["id"]
+
+
+class TrendingProductScoreAdminSerializer(serializers.ModelSerializer):
+    product_id = serializers.CharField(source="product.id", read_only=True)
+    product_slug = serializers.CharField(source="product.slug", read_only=True)
+    product_name = serializers.CharField(source="product.name", read_only=True)
+    product_sku = serializers.CharField(source="product.sku", read_only=True)
+    product_image = serializers.SerializerMethodField()
+    brand_name = serializers.SerializerMethodField()
+    pricing = ProductPricingInlineSerializer(source="product.pricing", read_only=True, allow_null=True)
+    inventory = ProductInventoryInlineSerializer(source="product.inventory", read_only=True, allow_null=True)
+
+    class Meta:
+        model = TrendingProductScore
+        fields = [
+            "id", "product_id", "product_slug", "product_name", "product_sku",
+            "product_image", "brand_name", "pricing", "inventory",
+            "rank", "score", "purchase_count", "order_count", "recent_growth_rate",
+            "cart_add_count", "view_count", "wishlist_count", "raw_activity_total",
+            "window_days", "calculated_at",
+        ]
+
+    def get_product_image(self, obj):
+        return _extract_product_card_image(obj.product, self.context.get("request"))
+
+    def get_brand_name(self, obj):
+        return obj.product.brand.name if obj.product.brand else ""
+
+
+# ============================================================
+# 14. Most Searched Products Serializers
+# ============================================================
+
+def serialize_most_searched_entry(entry, request=None, include_admin_meta: bool = False) -> dict:
+    """
+    Serialize a resolved Most Searched product entry using the exact shared
+    New Arrivals / Trending card payload shape (zero PII or internal stats exposed).
+    """
+    data = serialize_trending_entry(entry, request=request, include_admin_meta=False)
+    if include_admin_meta:
+        score_entry = entry.get("score_entry")
+        data["source"] = entry.get("source") or "automatic"
+        data["search_score"] = str(score_entry.score) if score_entry else None
+        data["search_rank"] = score_entry.rank if score_entry else None
+    return data
+
+
+class MostSearchedPublicSettingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MostSearchedProductSetting
+        fields = [
+            "title", "subtitle", "is_active", "display_order",
+            "bg_color", "show_badge", "badge_text", "max_products",
+            "view_all_url", "selection_mode",
+        ]
+
+
+class MostSearchedProductSettingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MostSearchedProductSetting
+        fields = [
+            "id", "title", "subtitle", "is_active", "display_order",
+            "bg_color", "show_badge", "badge_text", "max_products",
+            "view_all_url", "selection_mode", "activity_window_days",
+            "min_search_threshold", "refresh_interval_minutes",
+            "max_pinned_products", "weight_impressions", "weight_clicks",
+            "weight_visits", "exclude_out_of_stock",
+            "last_refreshed_at", "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "last_refreshed_at", "created_at", "updated_at"]
+
+
+class MostSearchedCuratedProductReadSerializer(TrendingCuratedProductReadSerializer):
+    class Meta(TrendingCuratedProductReadSerializer.Meta):
+        model = MostSearchedCuratedProduct
+
+
+class MostSearchedCuratedProductWriteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MostSearchedCuratedProduct
+        fields = ["id", "product", "rule_type", "sort_order", "is_active", "custom_badge"]
+        read_only_fields = ["id"]
+
+
+class MostSearchedProductScoreAdminSerializer(serializers.ModelSerializer):
+    product_id = serializers.CharField(source="product.id", read_only=True)
+    product_slug = serializers.CharField(source="product.slug", read_only=True)
+    product_name = serializers.CharField(source="product.name", read_only=True)
+    product_sku = serializers.CharField(source="product.sku", read_only=True)
+    product_image = serializers.SerializerMethodField()
+    brand_name = serializers.SerializerMethodField()
+    pricing = ProductPricingInlineSerializer(source="product.pricing", read_only=True, allow_null=True)
+    inventory = ProductInventoryInlineSerializer(source="product.inventory", read_only=True, allow_null=True)
+    click_through_rate = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MostSearchedProductScore
+        fields = [
+            "id", "product_id", "product_slug", "product_name", "product_sku",
+            "product_image", "brand_name", "pricing", "inventory",
+            "rank", "score", "impression_count", "search_click_count",
+            "search_visit_count", "distinct_query_count", "raw_activity_total",
+            "click_through_rate", "window_days", "calculated_at",
+        ]
+
+    def get_product_image(self, obj):
+        return _extract_product_card_image(obj.product, self.context.get("request"))
+
+    def get_brand_name(self, obj):
+        return obj.product.brand.name if obj.product.brand else ""
+
+    def get_click_through_rate(self, obj):
+        if obj.impression_count and obj.impression_count > 0:
+            return round((obj.search_click_count / obj.impression_count) * 100.0, 2)
+        return 0.0
+
+
 
 
 

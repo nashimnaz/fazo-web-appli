@@ -28,6 +28,7 @@ import {
 import { useAuth } from '../../hooks/useAuth';
 import { useWishlist } from '@/contexts/WishlistContext';
 import { api } from '../../lib/api';
+import { trackSearchClick } from '../../lib/search-tracking';
 import NotificationBell from './NotificationBell';
 
 // FAAZO logo component
@@ -243,7 +244,8 @@ const Navbar: React.FC<NavbarProps> = ({
     router.push(`/search?q=${encodeURIComponent(q)}`);
   };
 
-  const handleSearchProductClick = (id: string, _category: string, type?: string) => {
+  const handleSearchProductClick = (id: string, _category: string, type?: string, resultRank: number = 0) => {
+    const activeQuery = searchQuery.trim();
     closeAllMenus();
     setSearchQuery('');
     if (type === 'combo') {
@@ -252,6 +254,9 @@ const Navbar: React.FC<NavbarProps> = ({
       }
       router.push(`/combo-deals/${id}`);
     } else {
+      if (activeQuery) {
+        trackSearchClick(id, activeQuery, resultRank);
+      }
       setActiveProductId(id);
       router.push(`/products/${id}`);
     }
@@ -986,6 +991,8 @@ const Navbar: React.FC<NavbarProps> = ({
               <span className="text-slate-300 select-none shrink-0">•</span>
               <Link href="/best-sellers" onClick={() => closeAllMenus()} className="hover:text-[#006670] transition-colors py-0.5 cursor-pointer font-bold shrink-0">Bestsellers</Link>
               <span className="text-slate-300 select-none shrink-0">•</span>
+              <Link href="/new-arrivals" onClick={() => closeAllMenus()} className="hover:text-[#006670] transition-colors py-0.5 cursor-pointer font-bold shrink-0">New Arrivals</Link>
+              <span className="text-slate-300 select-none shrink-0">•</span>
               <Link href="/combo-deals" onClick={() => { closeAllMenus(); if (setCurrentView) setCurrentView('combo-deals'); }} className="hover:text-[#006670] transition-colors py-0.5 cursor-pointer font-bold shrink-0">Combo Deals</Link>
               <span className="text-slate-300 select-none shrink-0">•</span>
               <Link href="/brands" onClick={() => closeAllMenus()} className="hover:text-[#006670] transition-colors py-0.5 cursor-pointer font-bold shrink-0">Brands</Link>
@@ -1138,10 +1145,10 @@ const Navbar: React.FC<NavbarProps> = ({
                   <div className="space-y-1.5 text-left">
                     <h4 className="text-[10px] font-black tracking-widest text-[#006670] uppercase mb-2">Matching Catalog Items ({filteredSearch.length})</h4>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {filteredSearch.map(p => (
+                      {filteredSearch.map((p, idx) => (
                         <div
                           key={p.id}
-                          onClick={() => handleSearchProductClick(p.id, p.category, p.type)}
+                          onClick={() => handleSearchProductClick(p.id, p.category, p.type, idx + 1)}
                           className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100 hover:border-[#006670]/30 hover:bg-[#e6f3f5]/10 transition-all cursor-pointer group"
                         >
                           <div className="text-left">
@@ -1253,7 +1260,11 @@ const Navbar: React.FC<NavbarProps> = ({
             safeCartItems.map((item) => (
               <div key={item.id} className="flex gap-4 p-3 border border-slate-100 rounded-xl hover:shadow-[0_4px_15px_rgba(0,0,0,0.02)] transition-shadow">
                 <div className="w-16 h-16 bg-[#F7FAF9] rounded-lg p-2 flex items-center justify-center flex-shrink-0 border border-slate-50">
-                  <img src={item.image} alt={item.name} className="max-w-full max-h-full object-contain" />
+                  {item.image && item.image.trim() !== '' ? (
+                    <img src={item.image} alt={item.name} className="max-w-full max-h-full object-contain" />
+                  ) : (
+                    <Package className="w-6 h-6 text-slate-300" />
+                  )}
                 </div>
                 <div className="flex-grow text-left flex flex-col justify-between py-0.5">
                   <div>
