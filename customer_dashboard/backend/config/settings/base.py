@@ -681,6 +681,14 @@ CELERY_BEAT_SCHEDULE = {
         "task": "faazo.homepage.refresh_most_searched_scores",
         "schedule": 300.0,  # Respects MostSearchedProductSetting.refresh_interval_minutes
     },
+    "process-scheduled-push-campaigns": {
+        "task": "faazo.notifications.process_scheduled_push_campaigns",
+        "schedule": 60.0,  # Dispatches due scheduled promotional push campaigns
+    },
+    "poll-expo-push-receipts": {
+        "task": "faazo.notifications.poll_expo_push_receipts",
+        "schedule": 120.0,  # Reconciles Expo ticket acceptance with actual device receipts
+    },
 }
 
 

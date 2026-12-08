@@ -6,7 +6,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import {
   LayoutDashboard, Package, Tag, Award, Layers, DollarSign,
   ShoppingCart, Users, Handshake, Shield, HeadphonesIcon,
-  BarChart3, Bell, UserCog, ClipboardList, Settings,
+  BarChart3, Bell, Megaphone, UserCog, ClipboardList, Settings,
   ChevronLeft, ChevronRight, X, LayoutTemplate, Sparkles, LogOut, Truck, Percent, Star, MessageSquare, BookOpen, Activity, RotateCcw, Flame
 } from 'lucide-react';
 import { useAdmin } from '../contexts/AdminContext';
@@ -64,9 +64,10 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Intelligence',
     items: [
-      { id: 'analytics',       label: 'Analytics',      icon: 'Activity',      path: '/admin/analytics'     },
-      { id: 'reports',         label: 'Reports',        icon: 'BarChart3',     path: '/admin/reports'       },
-      { id: 'notifications',   label: 'Notifications',  icon: 'Bell',          path: '/admin/notifications' },
+      { id: 'analytics',       label: 'Analytics',                  icon: 'Activity',  path: '/admin/analytics'      },
+      { id: 'reports',         label: 'Reports',                    icon: 'BarChart3', path: '/admin/reports'        },
+      { id: 'notifications',   label: 'Notifications',              icon: 'Bell',      path: '/admin/notifications'  },
+      { id: 'push-campaigns',  label: 'Push Notification Campaigns',icon: 'Megaphone', path: '/admin/push-campaigns' },
     ],
   },
   {
@@ -80,7 +81,7 @@ const NAV_GROUPS: NavGroup[] = [
 const ICON_MAP: Record<string, React.FC<{ className?: string }>> = {
   LayoutDashboard, Package, Tag, Award, Layers, DollarSign,
   ShoppingCart, Users, Handshake, Shield, HeadphonesIcon,
-  BarChart3, Bell, UserCog, ClipboardList, Settings, LayoutTemplate, Sparkles, Truck, Percent, Star, MessageSquare, BookOpen, Activity, RotateCcw, Flame
+  BarChart3, Bell, Megaphone, UserCog, ClipboardList, Settings, LayoutTemplate, Sparkles, Truck, Percent, Star, MessageSquare, BookOpen, Activity, RotateCcw, Flame
 };
 
 

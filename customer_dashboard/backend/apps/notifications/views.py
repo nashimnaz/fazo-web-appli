@@ -192,12 +192,13 @@ class PushTokenRegisterView(APIView):
             return error_response("Push token is required.", status_code=status.HTTP_400_BAD_REQUEST)
 
         provider = str(request.data.get("provider") or "").strip().lower()
-        if provider not in (PushProvider.EXPO, PushProvider.FCM):
-            provider = (
-                PushProvider.EXPO
-                if raw_token.startswith(("ExponentPushToken", "ExpoPushToken"))
-                else PushProvider.FCM
-            )
+        if provider not in (PushProvider.EXPO, PushProvider.FCM, PushProvider.APNS):
+            if raw_token.startswith(("ExponentPushToken", "ExpoPushToken")):
+                provider = PushProvider.EXPO
+            elif str(request.data.get("platform") or "").strip().lower() == PushPlatform.IOS:
+                provider = PushProvider.APNS
+            else:
+                provider = PushProvider.FCM
 
         platform = str(request.data.get("platform") or PushPlatform.ANDROID).strip().lower()
         if platform not in (PushPlatform.ANDROID, PushPlatform.IOS, PushPlatform.WEB):
@@ -206,6 +207,7 @@ class PushTokenRegisterView(APIView):
         device_id = str(request.data.get("device_id") or "")[:255]
         device_name = str(request.data.get("device_name") or "")[:255]
         app_version = str(request.data.get("app_version") or "")[:64]
+        apns_environment = str(request.data.get("apns_environment") or "").strip().lower()[:16]
 
         token_obj, _ = PushDeviceToken.objects.update_or_create(
             token=raw_token,
@@ -216,8 +218,11 @@ class PushTokenRegisterView(APIView):
                 "device_id": device_id,
                 "device_name": device_name,
                 "app_version": app_version,
+                "apns_environment": apns_environment,
                 "is_active": True,
                 "last_seen_at": timezone.now(),
+                "invalidated_at": None,
+                "invalidated_reason": "",
                 "last_error": "",
             },
         )

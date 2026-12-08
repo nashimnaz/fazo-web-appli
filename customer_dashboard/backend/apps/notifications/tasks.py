@@ -168,3 +168,176 @@ def deliver_notification_async(
             notification_type=notification_type,
             idempotency_key=idempotency_key,
         )
+
+
+@shared_task(
+    bind=True,
+    base=FAAZOBaseTask,
+    name="faazo.notifications.dispatch_push_campaign",
+    queue="notifications",
+    max_retries=2,
+)
+def dispatch_push_campaign_task(self, campaign_id: str):
+    """
+    Materialize eligible recipients for a locked PushCampaign, split them into
+    batches, dispatch batch workers, and schedule Expo receipt confirmation.
+    """
+    from django.conf import settings as django_settings
+    from django.utils import timezone
+    from apps.notifications.campaign_models import (
+        CampaignStatus,
+        NotificationGlobalSetting,
+        PushCampaign,
+    )
+    from apps.notifications.services.campaign_dispatcher import (
+        materialize_campaign_recipients,
+        recalculate_campaign_metrics,
+    )
+
+    campaign = PushCampaign.objects.filter(pk=campaign_id).first()
+    if not campaign:
+        return {"status": "missing_campaign", "campaign_id": campaign_id}
+
+    if campaign.status == CampaignStatus.CANCELLED:
+        return {"status": "cancelled", "campaign_id": campaign_id}
+
+    if campaign.status not in (CampaignStatus.QUEUED, CampaignStatus.PROCESSING, CampaignStatus.SCHEDULED):
+        return {"status": "skipped_invalid_status", "current_status": campaign.status}
+
+    campaign.status = CampaignStatus.PROCESSING
+    campaign.started_at = campaign.started_at or timezone.now()
+    campaign.save(update_fields=["status", "started_at", "updated_at"])
+
+    recipient_ids = materialize_campaign_recipients(campaign)
+    if not recipient_ids:
+        recalculate_campaign_metrics(campaign.id)
+        return {"status": "completed_empty_audience", "campaign_id": campaign_id}
+
+    global_settings = NotificationGlobalSetting.get_solo()
+    batch_size = max(1, min(int(global_settings.default_batch_size or 100), 100))
+    batches = [recipient_ids[i : i + batch_size] for i in range(0, len(recipient_ids), batch_size)]
+
+    is_eager = bool(getattr(django_settings, "CELERY_TASK_ALWAYS_EAGER", False))
+    delay_step = float(global_settings.batch_delay_seconds or 0.0)
+
+    for idx, batch in enumerate(batches):
+        if is_eager or delay_step <= 0:
+            dispatch_campaign_batch_task.delay(str(campaign.id), batch)
+        else:
+            dispatch_campaign_batch_task.apply_async(
+                args=[str(campaign.id), batch],
+                countdown=int(idx * delay_step),
+            )
+
+    if not is_eager:
+        poll_expo_push_receipts_task.apply_async(countdown=45)
+
+    return {
+        "status": "dispatched_batches",
+        "campaign_id": str(campaign.id),
+        "batches": len(batches),
+        "recipients": len(recipient_ids),
+    }
+
+
+@shared_task(
+    bind=True,
+    base=FAAZOBaseTask,
+    name="faazo.notifications.dispatch_campaign_batch",
+    queue="notifications",
+    max_retries=3,
+)
+def dispatch_campaign_batch_task(self, campaign_id: str, recipient_ids: list[str]):
+    """
+    Deliver a single batch of CampaignRecipient records with exponential backoff
+    retries strictly for transient/retryable recipient failures.
+    """
+    from apps.notifications.services.campaign_dispatcher import dispatch_recipient_batch
+
+    retry_attempt = int(getattr(self.request, "retries", 0) or 0)
+    result = dispatch_recipient_batch(
+        campaign_id,
+        recipient_ids,
+        retry_attempt=retry_attempt,
+    )
+    retryable_ids = result.get("retryable_recipient_ids") or []
+    if retryable_ids and retry_attempt < getattr(self, "max_retries", 3):
+        backoff = 30 * (2 ** retry_attempt)
+        raise self.retry(
+            args=[campaign_id, retryable_ids],
+            countdown=backoff,
+            exc=ConnectionError(f"Retrying {len(retryable_ids)} transient push recipient(s)."),
+        )
+    return result
+
+
+@shared_task(
+    bind=True,
+    base=FAAZOBaseTask,
+    name="faazo.notifications.poll_expo_push_receipts",
+    queue="notifications",
+    max_retries=1,
+)
+def poll_expo_push_receipts_task(self, ticket_ids: list[str] | None = None):
+    """
+    Reconcile Expo Push receipts to update SENT -> DELIVERED or FAILED and
+    deactivate expired/unregistered tokens.
+    """
+    from apps.notifications.services.campaign_dispatcher import reconcile_expo_receipts
+
+    return reconcile_expo_receipts(ticket_ids=ticket_ids)
+
+
+@shared_task(
+    bind=True,
+    base=FAAZOBaseTask,
+    name="faazo.notifications.process_scheduled_push_campaigns",
+    queue="notifications",
+    max_retries=1,
+)
+def process_scheduled_push_campaigns_task(self):
+    """
+    Periodic Celery Beat job scanning scheduled promotional campaigns whose
+    scheduled_at (in Asia/Kolkata / UTC) has arrived.
+    """
+    from django.db import transaction
+    from django.utils import timezone
+    from apps.notifications.campaign_models import (
+        CampaignStatus,
+        NotificationGlobalSetting,
+        PushCampaign,
+    )
+    from apps.notifications.services.campaign_dispatcher import is_within_quiet_hours
+
+    now = timezone.now()
+    global_settings = NotificationGlobalSetting.get_solo()
+    if is_within_quiet_hours(global_settings, now):
+        return {"status": "deferred_quiet_hours", "checked_at": now.isoformat()}
+
+    due_ids = list(
+        PushCampaign.objects.filter(
+            status=CampaignStatus.SCHEDULED,
+            scheduled_at__lte=now,
+        )
+        .order_by("scheduled_at")
+        .values_list("id", flat=True)[:25]
+    )
+
+    queued_campaigns: list[str] = []
+    for cid in due_ids:
+        with transaction.atomic():
+            locked = (
+                PushCampaign.objects.select_for_update()
+                .filter(pk=cid, status=CampaignStatus.SCHEDULED, scheduled_at__lte=now)
+                .first()
+            )
+            if not locked or locked.dispatch_lock_key:
+                continue
+            locked.dispatch_lock_key = f"campaign-dispatch:{locked.id}"
+            locked.status = CampaignStatus.QUEUED
+            locked.started_at = now
+            locked.save(update_fields=["dispatch_lock_key", "status", "started_at", "updated_at"])
+            transaction.on_commit(lambda camp_id=str(locked.id): dispatch_push_campaign_task.delay(camp_id))
+            queued_campaigns.append(str(locked.id))
+
+    return {"status": "ok", "queued_count": len(queued_campaigns), "campaign_ids": queued_campaigns}

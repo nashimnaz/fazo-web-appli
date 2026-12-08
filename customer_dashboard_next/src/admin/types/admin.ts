@@ -108,7 +108,7 @@ export type AdminSection =
   | 'orders' | 'returns' | 'fulfillment'
   | 'customers' | 'dealers'
   | 'warranty' | 'support'
-  | 'reports' | 'notifications' | 'analytics'
+  | 'reports' | 'notifications' | 'push-campaigns' | 'analytics'
   | 'users' | 'audit' | 'settings';
 
 export interface NavItem {

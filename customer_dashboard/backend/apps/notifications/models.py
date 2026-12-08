@@ -168,6 +168,7 @@ class Notification(models.Model):
 class PushProvider(models.TextChoices):
     EXPO = "expo", "Expo Push Service"
     FCM  = "fcm", "Firebase Cloud Messaging"
+    APNS = "apns", "Apple Push Notification Service"
 
 
 class PushPlatform(models.TextChoices):
@@ -261,8 +262,12 @@ class PushDeviceToken(models.Model):
     device_id = models.CharField(max_length=255, blank=True, default="")
     device_name = models.CharField(max_length=255, blank=True, default="")
     app_version = models.CharField(max_length=64, blank=True, default="")
+    apns_environment = models.CharField(max_length=16, blank=True, default="")
     is_active = models.BooleanField(default=True, db_index=True)
     last_seen_at = models.DateTimeField(default=timezone.now)
+    last_receipt_at = models.DateTimeField(null=True, blank=True)
+    invalidated_at = models.DateTimeField(null=True, blank=True)
+    invalidated_reason = models.CharField(max_length=120, blank=True, default="")
     last_error = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -275,11 +280,16 @@ class PushDeviceToken(models.Model):
         indexes = [
             models.Index(fields=["user", "is_active"], name="push_device_user_id_active_idx"),
             models.Index(fields=["provider", "is_active"], name="push_device_prov_active_idx"),
+            models.Index(fields=["platform", "is_active"], name="push_device_plat_active_idx"),
         ]
 
     def __str__(self) -> str:
         masked = f"...{self.token[-8:]}" if self.token else "empty"
         return f"PushToken({self.user_id} - {self.platform}/{self.provider} - {masked})"
+
+
+# Canonical alias so both PushDevice and PushDeviceToken share push_device_tokens without duplication
+PushDevice = PushDeviceToken
 
 
 class NotificationPreference(models.Model):
@@ -303,6 +313,7 @@ class NotificationPreference(models.Model):
     in_app_enabled = models.BooleanField(default=True)
     order_updates = models.BooleanField(default=True)
     promotional_updates = models.BooleanField(default=True)
+    new_arrivals_updates = models.BooleanField(default=True)
     security_alerts = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -314,3 +325,24 @@ class NotificationPreference(models.Model):
 
     def __str__(self) -> str:
         return f"NotificationPreference({self.user_id})"
+
+
+from apps.notifications.campaign_models import (  # noqa: E402, F401
+    AttemptStatus,
+    CampaignActionType,
+    CampaignCategory,
+    CampaignRecipient,
+    CampaignScheduleMode,
+    CampaignStatus,
+    CampaignTargetPlatform,
+    CustomerSegment,
+    FilterLogic,
+    NotificationEvent,
+    NotificationEventType,
+    NotificationGlobalSetting,
+    PredefinedSegmentKey,
+    PushCampaign,
+    PushDeliveryAttempt,
+    RecipientStatus,
+    SegmentType,
+)

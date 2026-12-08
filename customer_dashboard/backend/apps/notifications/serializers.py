@@ -59,11 +59,14 @@ class PushDeviceTokenSerializer(serializers.ModelSerializer):
             "device_id",
             "device_name",
             "app_version",
+            "apns_environment",
             "is_active",
             "last_seen_at",
+            "invalidated_at",
+            "invalidated_reason",
             "created_at",
         ]
-        read_only_fields = ["id", "is_active", "last_seen_at", "created_at"]
+        read_only_fields = ["id", "is_active", "last_seen_at", "invalidated_at", "invalidated_reason", "created_at"]
 
 
 class NotificationPreferenceSerializer(serializers.ModelSerializer):
@@ -76,6 +79,7 @@ class NotificationPreferenceSerializer(serializers.ModelSerializer):
             "in_app_enabled",
             "order_updates",
             "promotional_updates",
+            "new_arrivals_updates",
             "security_alerts",
             "updated_at",
         ]
