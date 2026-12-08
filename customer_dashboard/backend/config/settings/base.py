@@ -121,6 +121,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",  # Before CommonMiddleware
     "apps.common.middleware.RequestLoggingMiddleware",  # Request logging
+    "apps.common.middleware.CheckoutDiagnosticMiddleware",  # Temporary checkout diagnostics
     "apps.common.middleware.SecurityHeadersMiddleware",  # Extra security headers
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -515,6 +516,11 @@ LOGGING = {
             "level": "INFO",
             "propagate": False,
         },
+        "faazo.checkout.diagnostics": {
+            "handlers": ["console", "app_file", "error_file"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "faazo.security": {
             "handlers": ["security_file", "console", "error_file"],
             "level": "INFO",
@@ -566,8 +572,17 @@ SANGAMAM_ORDER_TEMPLATE_ID  = env("SANGAMAM_ORDER_TEMPLATE_ID", default="1777178
 SANGAMAM_REFUND_TEMPLATE_ID = env("SANGAMAM_REFUND_TEMPLATE_ID", default="1777178496731822406")
 SANGAMAM_RETURN_TEMPLATE_ID = env("SANGAMAM_RETURN_TEMPLATE_ID", default="1777178496718140338")
 SANGAMAM_SHIPPED_TEMPLATE_ID = env("SANGAMAM_SHIPPED_TEMPLATE_ID", default="1777178496710209320")
+# Optional DLT template IDs for additional order lifecycle stages (configured after TRAI DLT approval)
+SANGAMAM_PACKED_TEMPLATE_ID = env("SANGAMAM_PACKED_TEMPLATE_ID", default="")
+SANGAMAM_OFD_TEMPLATE_ID = env("SANGAMAM_OFD_TEMPLATE_ID", default="")
+SANGAMAM_DELIVERED_TEMPLATE_ID = env("SANGAMAM_DELIVERED_TEMPLATE_ID", default="")
+SANGAMAM_CANCELLED_TEMPLATE_ID = env("SANGAMAM_CANCELLED_TEMPLATE_ID", default="")
 SANGAMAM_SENDER_HEADER     = SANGAMAM_SENDER_ID
 SANGAMAM_TEMPLATE_ID       = SANGAMAM_ORDER_TEMPLATE_ID
+
+# Mobile Push Notifications (Expo Push Service & optional Firebase FCM server key)
+EXPO_ACCESS_TOKEN = env("EXPO_ACCESS_TOKEN", default="")
+FCM_SERVER_KEY = env("FCM_SERVER_KEY", default="")
 
 # Legacy MSG91 (kept for reference)
 MSG91_AUTHKEY    = env("MSG91_AUTHKEY", default="")
@@ -588,6 +603,7 @@ OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=3)
 RAZORPAY_KEY_ID = env("RAZORPAY_KEY_ID", default="")
 RAZORPAY_KEY_SECRET = env("RAZORPAY_KEY_SECRET", default="")
 RAZORPAY_WEBHOOK_SECRET = env("RAZORPAY_WEBHOOK_SECRET", default="")
+RAZORPAY_SANDBOX_ENABLED = env.bool("RAZORPAY_SANDBOX_ENABLED", default=DEBUG)
 
 
 # ============================================================

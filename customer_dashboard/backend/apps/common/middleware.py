@@ -12,10 +12,71 @@ SecurityHeadersMiddleware
 """
 
 import logging
+import sys
 import time
+import uuid
+from datetime import datetime, timezone
 
 logger = logging.getLogger("faazo.requests")
 security_logger = logging.getLogger("faazo.security")
+checkout_diagnostic_logger = logging.getLogger("faazo.checkout.diagnostics")
+
+
+class CheckoutDiagnosticMiddleware:
+    """Temporary, allowlisted request diagnostics for checkout and shipping APIs."""
+
+    PATH_PREFIXES = (
+        "/api/v1/checkout/preview/",
+        "/api/v1/checkout/place/",
+        "/api/v1/shipping/pincode-check/",
+        "/api/v1/shipping/check-serviceability/",
+        "/api/v1/shipping/calculate-cost/",
+    )
+    SAFE_FIELDS = {"address_id", "delivery_method", "payment_method", "pincode", "weight", "cod", "declared_value", "destination_pincode", "is_cod", "subtotal", "length", "width", "height"}
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    @classmethod
+    def _safe_payload(cls, data):
+        safe = {key: data[key] for key in cls.SAFE_FIELDS if key in data}
+        items = data.get("items")
+        if isinstance(items, list):
+            safe["items"] = [
+                {"product_id": str(item.get("product_id", "")), "quantity": item.get("quantity")}
+                for item in items if isinstance(item, dict)
+            ]
+        return safe
+
+    def __call__(self, request):
+        if not any(request.path.startswith(prefix) for prefix in self.PATH_PREFIXES):
+            return self.get_response(request)
+
+        request_id = str(uuid.uuid4())
+        request.checkout_diagnostic_id = request_id
+        started = time.monotonic()
+        timestamp = datetime.now(timezone.utc).isoformat()
+        try:
+            response = self.get_response(request)
+        except Exception:
+            exception_class = type(sys.exc_info()[1]).__name__
+            checkout_diagnostic_logger.exception(
+                "checkout_api_exception request_id=%s timestamp=%s method=%s path=%s user_id=%s payload=%s exception_class=%s",
+                request_id, timestamp, request.method, request.path,
+                getattr(getattr(request, "user", None), "pk", None),
+                self._safe_payload(getattr(request, "data", {})), exception_class,
+            )
+            raise
+
+        response["X-Request-ID"] = request_id
+        checkout_diagnostic_logger.info(
+            "checkout_api_response request_id=%s timestamp=%s method=%s path=%s user_id=%s payload=%s status=%s duration_ms=%s",
+            request_id, timestamp, request.method, request.path,
+            getattr(getattr(request, "user", None), "pk", None),
+            self._safe_payload(getattr(request, "data", {})), response.status_code,
+            round((time.monotonic() - started) * 1000, 2),
+        )
+        return response
 
 
 class RequestLoggingMiddleware:

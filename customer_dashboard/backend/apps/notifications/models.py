@@ -165,6 +165,17 @@ class Notification(models.Model):
             self.save(update_fields=["is_read", "read_at", "updated_at"])
 
 
+class PushProvider(models.TextChoices):
+    EXPO = "expo", "Expo Push Service"
+    FCM  = "fcm", "Firebase Cloud Messaging"
+
+
+class PushPlatform(models.TextChoices):
+    ANDROID = "android", "Android"
+    IOS     = "ios", "iOS"
+    WEB     = "web", "Web"
+
+
 class NotificationDelivery(models.Model):
     """
     Per-channel delivery tracking record for a notification.
@@ -212,3 +223,94 @@ class NotificationDelivery(models.Model):
 
     def __str__(self) -> str:
         return f"Delivery({self.notification_id} - {self.channel} - {self.status})"
+
+
+class PushDeviceToken(models.Model):
+    """
+    Registered push notification token for a customer device (Expo Push / FCM).
+    Tokens are strictly bound to the authenticated user and deactivated on logout or DeviceNotRegistered.
+    """
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+        db_index=True,
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="push_tokens",
+        db_index=True,
+    )
+    token = models.CharField(
+        max_length=512,
+        unique=True,
+        db_index=True,
+    )
+    provider = models.CharField(
+        max_length=16,
+        choices=PushProvider.choices,
+        default=PushProvider.EXPO,
+        db_index=True,
+    )
+    platform = models.CharField(
+        max_length=16,
+        choices=PushPlatform.choices,
+        default=PushPlatform.ANDROID,
+    )
+    device_id = models.CharField(max_length=255, blank=True, default="")
+    device_name = models.CharField(max_length=255, blank=True, default="")
+    app_version = models.CharField(max_length=64, blank=True, default="")
+    is_active = models.BooleanField(default=True, db_index=True)
+    last_seen_at = models.DateTimeField(default=timezone.now)
+    last_error = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "push_device_tokens"
+        verbose_name = "Push Device Token"
+        verbose_name_plural = "Push Device Tokens"
+        ordering = ["-last_seen_at"]
+        indexes = [
+            models.Index(fields=["user", "is_active"], name="push_device_user_id_active_idx"),
+            models.Index(fields=["provider", "is_active"], name="push_device_prov_active_idx"),
+        ]
+
+    def __str__(self) -> str:
+        masked = f"...{self.token[-8:]}" if self.token else "empty"
+        return f"PushToken({self.user_id} - {self.platform}/{self.provider} - {masked})"
+
+
+class NotificationPreference(models.Model):
+    """
+    Per-user channel & category preferences.
+    Security/OTP notifications remain enforced regardless of marketing opt-outs.
+    """
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notification_preference",
+    )
+    sms_enabled = models.BooleanField(default=True)
+    push_enabled = models.BooleanField(default=True)
+    email_enabled = models.BooleanField(default=True)
+    in_app_enabled = models.BooleanField(default=True)
+    order_updates = models.BooleanField(default=True)
+    promotional_updates = models.BooleanField(default=True)
+    security_alerts = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "notification_preferences"
+        verbose_name = "Notification Preference"
+        verbose_name_plural = "Notification Preferences"
+
+    def __str__(self) -> str:
+        return f"NotificationPreference({self.user_id})"

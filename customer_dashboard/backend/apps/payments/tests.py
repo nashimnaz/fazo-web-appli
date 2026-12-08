@@ -21,7 +21,7 @@ from apps.brands.models import Brand
 User = get_user_model()
 
 
-@override_settings(RAZORPAY_KEY_ID="", RAZORPAY_KEY_SECRET="")
+@override_settings(RAZORPAY_KEY_ID="", RAZORPAY_KEY_SECRET="", RAZORPAY_SANDBOX_ENABLED=True)
 class PaymentModuleTests(APITestCase):
     def setUp(self):
         # Create standard test category & brand
@@ -78,6 +78,18 @@ class PaymentModuleTests(APITestCase):
             product=self.product,
             quantity=2
         )
+
+    @override_settings(RAZORPAY_SANDBOX_ENABLED=False, DEBUG=False, RAZORPAY_WEBHOOK_SECRET="")
+    def test_missing_credentials_fail_closed_outside_explicit_sandbox(self):
+        self.assertFalse(razorpay_service.is_sandbox_mode())
+        self.assertFalse(
+            razorpay_service.verify_payment_signature(
+                "order_mock_untrusted",
+                "pay_mock_untrusted",
+                "sig_mock_untrusted",
+            )
+        )
+        self.assertFalse(razorpay_service.verify_webhook_signature(b"{}", "untrusted"))
 
     def test_create_payment_order_success(self):
         url = reverse('payment-create-order')
@@ -481,3 +493,45 @@ class PaymentModuleTests(APITestCase):
             self.assertEqual(order.shipping_state, "Maharashtra")
             self.assertEqual(order.shipping_pincode, "400001")
             self.assertEqual(order.shipping_country, "India")
+
+    def test_payment_order_rejects_malformed_address_id(self):
+        url = reverse("payment-create-order")
+        payload = {
+            "address_id": "guest-addr-1700000000",
+            "items": [{"product_id": str(self.product.id), "quantity": 1}],
+        }
+        res = self.client.post(url, payload, format="json")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_payment_order_rejects_invalid_items_payload(self):
+        url = reverse("payment-create-order")
+        res_non_list = self.client.post(
+            url,
+            {"address_id": str(self.address.id), "items": "invalid"},
+            format="json",
+        )
+        self.assertEqual(res_non_list.status_code, status.HTTP_400_BAD_REQUEST)
+
+        res_bad_qty = self.client.post(
+            url,
+            {
+                "address_id": str(self.address.id),
+                "items": [{"product_id": str(self.product.id), "quantity": 0}],
+            },
+            format="json",
+        )
+        self.assertEqual(res_bad_qty.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_payment_verify_rejects_null_fields_cleanly(self):
+        url = reverse("payment-verify")
+        res = self.client.post(
+            url,
+            {
+                "razorpay_order_id": None,
+                "razorpay_payment_id": None,
+                "razorpay_signature": None,
+                "payment_id": None,
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)

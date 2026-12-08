@@ -24,21 +24,11 @@ _client = None
 
 def is_sandbox_mode() -> bool:
     """
-    Returns True only when Razorpay credentials are genuinely absent or contain
-    placeholder values. Does NOT enforce any key length or format restrictions —
-    credential format is entirely determined by the Razorpay Dashboard.
+    Sandbox behavior is enabled only by an explicit local/test setting.
+    Missing or placeholder credentials must never turn production payment
+    verification into an unauthenticated mock flow.
     """
-    key_id = getattr(settings, "RAZORPAY_KEY_ID", "")
-    key_secret = getattr(settings, "RAZORPAY_KEY_SECRET", "")
-
-    if not key_id or not key_secret:
-        logger.info("[Razorpay] Credentials not set — running in sandbox mode.")
-        return True
-    if "REPLACE" in key_id or "REPLACE" in key_secret:
-        logger.info("[Razorpay] Placeholder credentials detected — running in sandbox mode.")
-        return True
-
-    return False
+    return bool(getattr(settings, "RAZORPAY_SANDBOX_ENABLED", False))
 
 
 
@@ -51,7 +41,7 @@ def _get_client():
     key_id = getattr(settings, "RAZORPAY_KEY_ID", "")
     key_secret = getattr(settings, "RAZORPAY_KEY_SECRET", "")
 
-    if not key_id or not key_secret:
+    if not key_id or not key_secret or "REPLACE" in key_id or "REPLACE" in key_secret:
         raise ValueError(
             "RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be set in environment variables."
         )
@@ -127,13 +117,16 @@ def verify_payment_signature(razorpay_order_id: str, razorpay_payment_id: str, r
     Verify the Razorpay payment signature using HMAC-SHA256.
     If sandbox mode, simulates validation for mock signatures.
     """
-    if is_sandbox_mode() or (getattr(settings, "DEBUG", False) and razorpay_order_id.startswith("order_mock_")):
+    if is_sandbox_mode():
         logger.info("[SANDBOX MODE] Simulating signature verification: order=%s payment=%s", razorpay_order_id, razorpay_payment_id)
         # Sandbox signature checks standard pattern or dummy matches
         expected_sig = f"sig_mock_{razorpay_order_id}_{razorpay_payment_id}"
         return razorpay_signature == expected_sig or razorpay_signature.startswith("sig_mock_")
 
-    key_secret = settings.RAZORPAY_KEY_SECRET
+    key_secret = getattr(settings, "RAZORPAY_KEY_SECRET", "")
+    if not key_secret or "REPLACE" in key_secret:
+        logger.error("Razorpay signature verification is unavailable: secret is not configured.")
+        return False
     message = f"{razorpay_order_id}|{razorpay_payment_id}"
     expected_signature = hmac.new(
         key_secret.encode("utf-8"),

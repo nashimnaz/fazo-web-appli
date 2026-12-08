@@ -9,6 +9,7 @@ from .base import *  # noqa: F401, F403
 # Security Hardening
 # ============================================================
 DEBUG = False
+RAZORPAY_SANDBOX_ENABLED = False
 
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS")  # noqa: F405
 
@@ -118,6 +119,36 @@ LOGGING = {
         "level": "WARNING",
     },
     "loggers": {
+        "faazo.checkout.diagnostics": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "faazo.notifications": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "faazo.tasks": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "faazo.auth": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "faazo.shipping": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "faazo.orders": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "django": {
             "handlers": ["console"],
             "level": "WARNING",

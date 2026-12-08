@@ -1,5 +1,6 @@
 import uuid
 from decimal import Decimal
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db import transaction
 from rest_framework import status
@@ -14,11 +15,81 @@ from apps.orders.models import Order, OrderItem, OrderStatus
 from apps.inventory.models import ProductInventory
 
 def is_valid_uuid(val):
-    try:
-        uuid.UUID(str(val))
-        return True
-    except ValueError:
+    if not val or isinstance(val, bool):
         return False
+    try:
+        uuid.UUID(str(val).strip())
+        return True
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
+class _PreviewCartItem:
+    """Lightweight item wrapper compatible with inventory and pricing helpers."""
+
+    def __init__(self, product, quantity):
+        self.product = product
+        self.quantity = quantity
+
+
+def _parse_positive_int(val):
+    """Return a positive int (> 0), or None if val is not a valid positive integer."""
+    if val is None or isinstance(val, (bool, float)):
+        return None
+    if isinstance(val, int):
+        return val if val > 0 else None
+    if isinstance(val, str):
+        cleaned = val.strip()
+        if not cleaned or not cleaned.isascii() or not cleaned.isdigit():
+            return None
+        parsed = int(cleaned)
+        return parsed if parsed > 0 else None
+    return None
+
+
+def _resolve_preview_items(items_data):
+    """Validate explicit preview items payload and resolve active products."""
+    cart_items = []
+    for item in items_data:
+        if not isinstance(item, dict):
+            return None, error_response(
+                "Each item in items must be an object.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="VALIDATION_FAILED",
+            )
+
+        prod_id = item.get("product_id")
+        if isinstance(prod_id, str):
+            prod_id = prod_id.strip()
+        if not prod_id or not isinstance(prod_id, (str, uuid.UUID)):
+            return None, error_response(
+                "Each item must include a valid product_id.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="VALIDATION_FAILED",
+            )
+
+        qty = _parse_positive_int(item.get("quantity", 1))
+        if qty is None:
+            return None, error_response(
+                "Each item quantity must be a positive integer.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="VALIDATION_FAILED",
+            )
+
+        if is_valid_uuid(prod_id):
+            product = Product.objects.filter(id=uuid.UUID(str(prod_id))).first()
+        else:
+            product = Product.objects.filter(slug=prod_id).first()
+
+        if not product or product.is_deleted or product.status in ["archived", "discontinued"]:
+            return None, error_response(
+                f"Product '{prod_id}' is unavailable.",
+                status_code=status.HTTP_404_NOT_FOUND,
+                code="PRODUCT_UNAVAILABLE",
+            )
+
+        cart_items.append(_PreviewCartItem(product, qty))
+    return cart_items, None
 
 # Helper pricing calculator
 def calculate_checkout_pricing(user, cart_items, delivery_method, address=None, payment_method="upi"):
@@ -170,16 +241,30 @@ class CheckoutPreviewView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        if not isinstance(request.data, dict):
+            return error_response(
+                "Invalid request payload. Expected a JSON object.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="VALIDATION_FAILED",
+            )
+
         address_id = request.data.get("address_id")
+        if isinstance(address_id, str):
+            address_id = address_id.strip()
+
         delivery_method = request.data.get("delivery_method", "standard")
         payment_method = request.data.get("payment_method", "razorpay")
 
         if not address_id:
             return error_response("address_id is required.", status_code=status.HTTP_400_BAD_REQUEST)
 
+        if not isinstance(address_id, (str, uuid.UUID)) or not is_valid_uuid(address_id):
+            return error_response("Selected shipping address was not found.", status_code=status.HTTP_404_NOT_FOUND)
+
         try:
-            address = Address.objects.get(pk=address_id, user=request.user, is_deleted=False)
-        except (Address.DoesNotExist, ValueError):
+            normalized_address_id = address_id if isinstance(address_id, uuid.UUID) else uuid.UUID(address_id)
+            address = Address.objects.get(pk=normalized_address_id, user=request.user, is_deleted=False)
+        except (Address.DoesNotExist, ValueError, ValidationError):
             return error_response("Selected shipping address was not found.", status_code=status.HTTP_404_NOT_FOUND)
 
         # Pre-flight address completeness & Shiprocket serviceability gate
@@ -188,27 +273,17 @@ class CheckoutPreviewView(APIView):
             return addr_err
 
         items_data = request.data.get("items")
+        if items_data is not None and not isinstance(items_data, list):
+            return error_response(
+                "items must be a list.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code="VALIDATION_FAILED",
+            )
+
         if items_data:
-            cart_items = []
-            for item in items_data:
-                prod_id = item.get("product_id")
-                qty = int(item.get("quantity", 1))
-                if is_valid_uuid(prod_id):
-                    product = Product.objects.filter(id=prod_id).first()
-                else:
-                    product = Product.objects.filter(slug=prod_id).first()
-                if not product or product.is_deleted or product.status in ["archived", "discontinued"]:
-                    return error_response(
-                        f"Product '{prod_id}' is unavailable.",
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        code="PRODUCT_UNAVAILABLE"
-                    )
-                
-                class DummyItem:
-                    def __init__(self, product, quantity):
-                        self.product = product
-                        self.quantity = quantity
-                cart_items.append(DummyItem(product, qty))
+            cart_items, items_err = _resolve_preview_items(items_data)
+            if items_err:
+                return items_err
         else:
             try:
                 cart = Cart.objects.get(user=request.user)

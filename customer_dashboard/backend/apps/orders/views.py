@@ -160,6 +160,15 @@ class OrderCancelView(APIView):
                     from apps.inventory.services import release_items_stock
                     release_items_stock(order.items.all())
 
+                from apps.notifications.models import NotificationType
+                from apps.notifications.services.order_events import dispatch_order_lifecycle_notification
+                dispatch_order_lifecycle_notification(
+                    order,
+                    NotificationType.ORDER_CANCELLED,
+                    idempotency_key=f"order_cancelled_{order.id}",
+                    extra_context={"reason": cancellation_reason},
+                )
+
                 serializer = OrderSerializer(order)
                 return success_response(
                     data=serializer.data,
@@ -350,9 +359,17 @@ class AdminOrderDetailView(APIView):
                     notes=notes or f"Status changed from {old_status} to {new_status}."
                 )
 
-                # Inventory Synchronization on Transitions
-                # A: Transition to Shipped -> Deduct from physical stock and release reserved stock
-                if new_status == OrderStatus.SHIPPED and old_status in [OrderStatus.PROCESSING, OrderStatus.PACKED]:
+                # Inventory & Notification Synchronization on Transitions
+                from apps.notifications.services.order_events import dispatch_order_lifecycle_notification
+                ord_num = order.order_number or str(order.id)[:8]
+
+                if new_status == OrderStatus.PACKED:
+                    dispatch_order_lifecycle_notification(
+                        order,
+                        NotificationType.ORDER_PACKED,
+                        idempotency_key=f"order_packed_{order.id}",
+                    )
+                elif new_status == OrderStatus.SHIPPED and old_status in [OrderStatus.PROCESSING, OrderStatus.PACKED]:
                     for item in order.items.all():
                         inventory = getattr(item.product, "inventory", None)
                         if inventory:
@@ -360,45 +377,32 @@ class AdminOrderDetailView(APIView):
                             inventory.reserved_stock = max(0, inventory.reserved_stock - item.quantity)
                             inventory.save()
 
-                    # Trigger ORDER_SHIPPED Notification asynchronously upon transaction commit (with idempotency protection)
-                    cust_name = (
-                        getattr(order.user, "full_name", None)
-                        or getattr(order.user, "first_name", None)
-                        or getattr(getattr(order, "shipping_address", None), "full_name", None)
-                        or "Doctor"
+                    dispatch_order_lifecycle_notification(
+                        order,
+                        NotificationType.ORDER_SHIPPED,
+                        idempotency_key=f"order_shipped_{order.id}",
+                        title="Order Shipped",
+                        message=f"Your order #{ord_num} has been shipped.",
                     )
-                    cust_phone = (
-                        getattr(order.user, "phone_number", None)
-                        or getattr(getattr(order.user, "profile", None), "phone_number", None)
-                        or getattr(getattr(order, "shipping_address", None), "mobile", None)
+                elif new_status == OrderStatus.DELIVERED:
+                    dispatch_order_lifecycle_notification(
+                        order,
+                        NotificationType.ORDER_DELIVERED,
+                        idempotency_key=f"order_delivered_{order.id}",
                     )
-                    ord_num = order.order_number or str(order.id)[:8]
-                    order_obj = order
-
-                    transaction.on_commit(
-                        lambda: NotificationService.create(
-                            user=order_obj.user,
-                            notification_type=NotificationType.ORDER_SHIPPED,
-                            title="Order Shipped",
-                            message=f"Your order #{ord_num} has been shipped.",
-                            idempotency_key=f"order_shipped_{order_obj.id}",
-                            channels=[DeliveryChannel.IN_APP, DeliveryChannel.EMAIL, DeliveryChannel.SMS],
-                            context={
-                                "customer_name": cust_name,
-                                "order_number": ord_num,
-                                "phone": cust_phone,
-                            },
-                            metadata={"order_id": str(order_obj.id), "order_number": ord_num},
-                        )
+                elif new_status == OrderStatus.CANCELLED:
+                    if old_status in [OrderStatus.PROCESSING, OrderStatus.PACKED, OrderStatus.PENDING_PAYMENT]:
+                        for item in order.items.all():
+                            inventory = getattr(item.product, "inventory", None)
+                            if inventory:
+                                inventory.reserved_stock = max(0, inventory.reserved_stock - item.quantity)
+                                inventory.save()
+                    dispatch_order_lifecycle_notification(
+                        order,
+                        NotificationType.ORDER_CANCELLED,
+                        idempotency_key=f"order_cancelled_{order.id}",
+                        extra_context={"reason": order.cancellation_reason or "Cancelled by admin"},
                     )
-
-                # B: Transition to Cancelled -> Release reserved stock back to available pool
-                elif new_status == OrderStatus.CANCELLED and old_status in [OrderStatus.PROCESSING, OrderStatus.PACKED, OrderStatus.PENDING_PAYMENT]:
-                    for item in order.items.all():
-                        inventory = getattr(item.product, "inventory", None)
-                        if inventory:
-                            inventory.reserved_stock = max(0, inventory.reserved_stock - item.quantity)
-                            inventory.save()
 
                 return success_response(
                     data=OrderSerializer(order).data,

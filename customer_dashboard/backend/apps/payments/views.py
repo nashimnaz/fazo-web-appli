@@ -67,29 +67,62 @@ def _resolve_cart_items(user, items_data):
             self.product = product
             self.quantity = quantity
 
-    if items_data:
-        cart_items = []
-        for item in items_data:
-            prod_id = item.get("product_id")
-            qty = int(item.get("quantity", 1))
-            if is_valid_uuid(prod_id):
-                product = Product.objects.filter(id=prod_id).first()
-            else:
-                product = Product.objects.filter(slug=prod_id).first()
-            if not product:
-                return None, True, error_response(
-                    f"Product '{prod_id}' not found.",
-                    status_code=status.HTTP_404_NOT_FOUND,
-                )
-            cart_items.append(DummyItem(product, qty))
-        return cart_items, True, None
-    else:
-        try:
-            cart = Cart.objects.get(user=user)
-            cart_items = list(cart.items.select_related("product", "product__pricing").all())
-        except Cart.DoesNotExist:
+    if items_data is not None:
+        if not isinstance(items_data, list):
+            return None, True, error_response(
+                "items must be a list.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        if items_data:
             cart_items = []
-        return cart_items, False, None
+            for item in items_data:
+                if not isinstance(item, dict):
+                    return None, True, error_response(
+                        "Each checkout item must be an object.",
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                    )
+                prod_id = item.get("product_id")
+                if not prod_id or not isinstance(prod_id, (str, uuid.UUID)):
+                    return None, True, error_response(
+                        "Each checkout item must include a valid product_id.",
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                    )
+                raw_qty = item.get("quantity", 1)
+                if isinstance(raw_qty, bool):
+                    return None, True, error_response(
+                        "Item quantity must be a positive integer.",
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                    )
+                try:
+                    qty = int(raw_qty)
+                except (TypeError, ValueError):
+                    return None, True, error_response(
+                        "Item quantity must be a positive integer.",
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                    )
+                if qty <= 0:
+                    return None, True, error_response(
+                        "Item quantity must be at least 1.",
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                    )
+                if is_valid_uuid(str(prod_id)):
+                    product = Product.objects.filter(id=prod_id).first()
+                else:
+                    product = Product.objects.filter(slug=prod_id).first()
+                if not product:
+                    return None, True, error_response(
+                        f"Product '{prod_id}' not found.",
+                        status_code=status.HTTP_404_NOT_FOUND,
+                    )
+                cart_items.append(DummyItem(product, qty))
+            return cart_items, True, None
+
+    try:
+        cart = Cart.objects.get(user=user)
+        cart_items = list(cart.items.select_related("product", "product__pricing").all())
+    except Cart.DoesNotExist:
+        cart_items = []
+    return cart_items, False, None
 
 
 from apps.inventory.services import validate_items_inventory, reserve_items_stock
@@ -119,6 +152,9 @@ class CreatePaymentOrderView(APIView):
                 status_code=status.HTTP_403_FORBIDDEN,
             )
 
+        if not isinstance(request.data, dict):
+            return error_response("Invalid request payload.", status_code=status.HTTP_400_BAD_REQUEST)
+
         address_id = request.data.get("address_id")
         delivery_method = request.data.get("delivery_method", "standard")
         payment_method = request.data.get("payment_method", "razorpay")
@@ -128,8 +164,15 @@ class CreatePaymentOrderView(APIView):
         if not address_id:
             return error_response("address_id is required.", status_code=status.HTTP_400_BAD_REQUEST)
 
+        address_id_str = str(address_id).strip()
+        if not is_valid_uuid(address_id_str):
+            return error_response(
+                "Please provide a valid saved shipping address ID.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
         try:
-            address = Address.objects.get(pk=address_id, user=user, is_deleted=False)
+            address = Address.objects.get(pk=address_id_str, user=user, is_deleted=False)
         except (Address.DoesNotExist, ValueError):
             return error_response(
                 "Selected shipping address was not found.",
@@ -637,11 +680,17 @@ class VerifyPaymentView(APIView):
     throttle_classes = [PaymentVerifyThrottle]
 
     def post(self, request):
+        if not isinstance(request.data, dict):
+            return error_response(
+                "Invalid payment verification payload.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
         user = request.user
-        razorpay_order_id = request.data.get("razorpay_order_id", "").strip()
-        razorpay_payment_id = request.data.get("razorpay_payment_id", "").strip()
-        razorpay_signature = request.data.get("razorpay_signature", "").strip()
-        payment_id = request.data.get("payment_id", "").strip()
+        razorpay_order_id = str(request.data.get("razorpay_order_id") or "").strip()
+        razorpay_payment_id = str(request.data.get("razorpay_payment_id") or "").strip()
+        razorpay_signature = str(request.data.get("razorpay_signature") or "").strip()
+        payment_id = str(request.data.get("payment_id") or "").strip()
 
         if not payment_id or not razorpay_payment_id or not razorpay_signature:
             return error_response(

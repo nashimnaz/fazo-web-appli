@@ -149,51 +149,8 @@ const Navbar: React.FC<NavbarProps> = ({
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // Notifications & Search states
-  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  // Search state
   const [searchQuery, setSearchQuery] = useState('');
-
-  // Mega dropdown Category states
-
-  interface NotificationItem {
-    id: string;
-    title: string;
-    body: string;
-    time: string;
-    route: 'home' | 'portfolio' | 'listing' | 'detail' | 'cart' | 'wishlist' | 'checkout' | 'order-success' | 'my-orders';
-    read: boolean;
-  }
-
-  const [notifications, setNotifications] = useState<NotificationItem[]>([
-    {
-      id: 'notif-1',
-      title: 'Order Status Update',
-      body: 'Your order FZ-2026-8945 has been processed and is ready for dispatch.',
-      time: 'Just now',
-      route: 'my-orders',
-      read: false
-    },
-    {
-      id: 'notif-2',
-      title: 'Warranty Registered',
-      body: 'NSK Pana-Max Handpiece serial code registered successfully.',
-      time: '2 hours ago',
-      route: 'my-orders',
-      read: false
-    },
-    {
-      id: 'notif-3',
-      title: 'Price Drop Alert',
-      body: 'Werther Silent Compressor price dropped. View spec updates.',
-      time: '1 day ago',
-      route: 'home',
-      read: true
-    }
-  ]);
-
-  const markAllAsRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-  };
 
   const [dynamicSearchResults, setDynamicSearchResults] = useState<any[]>([]);
 
@@ -320,7 +277,6 @@ const Navbar: React.FC<NavbarProps> = ({
     setIsSearchOpen(false);
     setIsCartOpen(false);
     setIsAccountOpen(false);
-    setIsNotificationsOpen(false);
   };
 
   const handleMegaMenuCategoryClick = (name: string, e: React.MouseEvent) => {
@@ -703,6 +659,16 @@ const Navbar: React.FC<NavbarProps> = ({
                           <span>Warranty</span>
                         </a>
                       </li>
+                      <li>
+                        <a
+                          href="/notifications"
+                          onClick={() => setIsAccountOpen(false)}
+                          className="group flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:text-[#006670] hover:bg-slate-50 transition-all duration-150 cursor-pointer w-full text-left"
+                        >
+                          <Bell className="w-4 h-4 text-slate-400 group-hover:text-[#006670] transition-colors" />
+                          <span>Notifications</span>
+                        </a>
+                      </li>
                       <li className="border-t border-slate-100 pt-1.5 mt-1.5">
                         <button
                           onClick={() => {
@@ -901,64 +867,8 @@ const Navbar: React.FC<NavbarProps> = ({
               )}
             </button>
 
-            {/* Notification Bell Icon Trigger & Dropdown */}
-            <div
-              className="relative"
-              onClick={() => { setIsNotificationsOpen(!isNotificationsOpen); setIsAccountOpen(false); }}
-            >
-              <button
-                className={`p-1.5 sm:p-2 rounded-full transition-all duration-300 hover:bg-slate-50 cursor-pointer text-slate-700 hover:text-[#006670]
-                  ${isNotificationsOpen ? 'bg-slate-50 text-[#006670]' : ''}`}
-                aria-label="Notifications"
-              >
-                <Bell className="w-[18px] h-[18px] stroke-[1.8]" />
-                {notifications.some(n => !n.read) && (
-                  <span className="absolute rounded-full bg-rose-600 w-2 h-2 top-[5px] right-[5px] sm:top-[7px] sm:right-[7px]" />
-                )}
-              </button>
-
-              {isNotificationsOpen && (
-                <div
-                  className="absolute right-[-40px] sm:right-0 top-[48px] w-72 sm:w-80 bg-white rounded-2xl border border-slate-100 shadow-[0_15px_35px_rgba(0,0,0,0.06)] p-4 sm:p-5 z-50 text-left select-none"
-                  onMouseLeave={() => { setIsNotificationsOpen(false); markAllAsRead(); }}
-                >
-                  <div className="border-b border-slate-100 pb-3 mb-3 flex justify-between items-center">
-                    <div>
-                      <span className="text-[10px] font-extrabold tracking-widest text-[#006670] uppercase block mb-1">Alerts Portal</span>
-                      <h4 className="text-sm font-bold text-slate-800">Notifications</h4>
-                    </div>
-                    {notifications.some(n => !n.read) && (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); markAllAsRead(); }}
-                        className="text-[9px] font-extrabold uppercase text-[#006670] hover:underline cursor-pointer"
-                      >
-                        Mark Read
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="space-y-3 max-h-64 overflow-y-auto no-scrollbar">
-                    {notifications.map(n => (
-                      <div
-                        key={n.id}
-                        onClick={() => {
-                          setIsNotificationsOpen(false);
-                          setCurrentView(n.route);
-                          window.scrollTo(0, 0);
-                        }}
-                        className={`p-2.5 rounded-xl cursor-pointer transition-colors ${n.read ? 'hover:bg-slate-50 bg-white' : 'bg-slate-50/50 border-l-2 border-[#006670]'}`}
-                      >
-                        <div className="flex justify-between items-start gap-1">
-                          <h5 className={`text-[11px] leading-tight ${n.read ? 'font-bold text-slate-700' : 'font-extrabold text-[#006670]'}`}>{n.title}</h5>
-                          <span className="text-[9px] text-slate-400 whitespace-nowrap">{n.time}</span>
-                        </div>
-                        <p className="text-[10px] text-slate-500 leading-snug mt-1 font-medium font-sans">{n.body}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            {/* Real Notification Bell on Responsive Mobile/Tablet Viewports */}
+            <NotificationBell variant="mobile" onOpenLoginModal={onOpenLoginModal} />
           </div>
         </div>
 

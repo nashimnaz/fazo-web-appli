@@ -1,11 +1,26 @@
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.views import APIView
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiResponse
 
+from apps.common.permissions import IsAdmin
 from apps.common.responses import success_response, error_response
-from apps.notifications.serializers import NotificationSerializer
+from apps.notifications.models import (
+    DeliveryChannel,
+    DeliveryStatus,
+    Notification,
+    NotificationDelivery,
+    PushDeviceToken,
+    PushPlatform,
+    PushProvider,
+)
+from apps.notifications.serializers import (
+    NotificationPreferenceSerializer,
+    NotificationSerializer,
+    PushDeviceTokenSerializer,
+)
 from apps.notifications.services.notification_service import NotificationService
 
 
@@ -159,4 +174,213 @@ class NotificationDeleteAllView(APIView):
         return success_response(
             data={"deleted_count": count},
             message=f"{count} notification(s) deleted.",
+        )
+
+
+class PushTokenRegisterView(APIView):
+    """
+    POST /api/v1/notifications/push-tokens/
+    Registers or refreshes a device push token for the authenticated user.
+    DELETE /api/v1/notifications/push-tokens/
+    Deactivates the supplied push token on logout or opt-out.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        raw_token = str(request.data.get("token") or "").strip()
+        if not raw_token:
+            return error_response("Push token is required.", status_code=status.HTTP_400_BAD_REQUEST)
+
+        provider = str(request.data.get("provider") or "").strip().lower()
+        if provider not in (PushProvider.EXPO, PushProvider.FCM):
+            provider = (
+                PushProvider.EXPO
+                if raw_token.startswith(("ExponentPushToken", "ExpoPushToken"))
+                else PushProvider.FCM
+            )
+
+        platform = str(request.data.get("platform") or PushPlatform.ANDROID).strip().lower()
+        if platform not in (PushPlatform.ANDROID, PushPlatform.IOS, PushPlatform.WEB):
+            platform = PushPlatform.ANDROID
+
+        device_id = str(request.data.get("device_id") or "")[:255]
+        device_name = str(request.data.get("device_name") or "")[:255]
+        app_version = str(request.data.get("app_version") or "")[:64]
+
+        token_obj, _ = PushDeviceToken.objects.update_or_create(
+            token=raw_token,
+            defaults={
+                "user": request.user,
+                "provider": provider,
+                "platform": platform,
+                "device_id": device_id,
+                "device_name": device_name,
+                "app_version": app_version,
+                "is_active": True,
+                "last_seen_at": timezone.now(),
+                "last_error": "",
+            },
+        )
+        return success_response(
+            data=PushDeviceTokenSerializer(token_obj).data,
+            message="Push device token registered.",
+            status_code=status.HTTP_200_OK,
+        )
+
+    def delete(self, request):
+        raw_token = str(
+            request.data.get("token") or request.query_params.get("token") or ""
+        ).strip()
+        qs = PushDeviceToken.objects.filter(user=request.user, is_active=True)
+        if raw_token:
+            qs = qs.filter(token=raw_token)
+        updated = qs.update(is_active=False, updated_at=timezone.now())
+        return success_response(
+            data={"deactivated_count": updated},
+            message="Push device token deactivated.",
+        )
+
+
+class PushTokenDeactivateView(APIView):
+    """POST /api/v1/notifications/push-tokens/deactivate/"""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        raw_token = str(request.data.get("token") or "").strip()
+        qs = PushDeviceToken.objects.filter(user=request.user, is_active=True)
+        if raw_token:
+            qs = qs.filter(token=raw_token)
+        updated = qs.update(is_active=False, updated_at=timezone.now())
+        return success_response(
+            data={"deactivated_count": updated},
+            message="Push device token deactivated.",
+        )
+
+
+class NotificationPreferenceView(APIView):
+    """
+    GET /api/v1/notifications/preferences/
+    PATCH /api/v1/notifications/preferences/
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        pref = NotificationService.get_preferences(request.user)
+        return success_response(
+            data=NotificationPreferenceSerializer(pref).data,
+            message="Notification preferences retrieved.",
+        )
+
+    def patch(self, request):
+        pref = NotificationService.get_preferences(request.user)
+        serializer = NotificationPreferenceSerializer(pref, data=request.data, partial=True)
+        if not serializer.is_valid():
+            return error_response(
+                "Invalid preference values.",
+                details=serializer.errors,
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        serializer.save()
+        return success_response(
+            data=serializer.data,
+            message="Notification preferences updated.",
+        )
+
+
+class AdminNotificationMonitoringView(APIView):
+    """
+    GET /api/v1/notifications/admin/monitoring/
+    Operational monitoring dashboard for SMS, Push, In-App deliveries & Outbox queue.
+    """
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+    def get(self, request):
+        from apps.orders.models import OutboxEvent, OutboxStatus
+
+        channel_counts = {
+            "sms_submitted": NotificationDelivery.objects.filter(
+                channel=DeliveryChannel.SMS, status=DeliveryStatus.SENT
+            ).count(),
+            "sms_delivered": NotificationDelivery.objects.filter(
+                channel=DeliveryChannel.SMS, status=DeliveryStatus.DELIVERED
+            ).exclude(provider_response__skipped=True).count(),
+            "sms_failed": NotificationDelivery.objects.filter(
+                channel=DeliveryChannel.SMS,
+                status__in=[DeliveryStatus.FAILED, DeliveryStatus.RETRYING],
+            ).count(),
+            "sms_queued_unconfigured": NotificationDelivery.objects.filter(
+                channel=DeliveryChannel.SMS, status=DeliveryStatus.QUEUED
+            ).count(),
+            "push_sent": NotificationDelivery.objects.filter(
+                channel=DeliveryChannel.PUSH,
+                status__in=[DeliveryStatus.SENT, DeliveryStatus.DELIVERED],
+            ).count(),
+            "push_failed": NotificationDelivery.objects.filter(
+                channel=DeliveryChannel.PUSH,
+                status__in=[DeliveryStatus.FAILED, DeliveryStatus.RETRYING],
+            ).count(),
+            "active_push_tokens": PushDeviceToken.objects.filter(is_active=True).count(),
+            "in_app_created": Notification.objects.count(),
+            "pending_outbox_jobs": OutboxEvent.objects.filter(
+                status__in=[OutboxStatus.PENDING, OutboxStatus.PROCESSING]
+            ).count(),
+            "failed_outbox_jobs": OutboxEvent.objects.filter(
+                status=OutboxStatus.FAILED
+            ).count(),
+        }
+
+        limit = min(int(request.query_params.get("limit", 40) or 40), 100)
+        recent_qs = (
+            NotificationDelivery.objects.select_related("notification", "notification__user")
+            .filter(channel__in=[DeliveryChannel.SMS, DeliveryChannel.PUSH, DeliveryChannel.EMAIL])
+            .order_by("-updated_at")[:limit]
+        )
+
+        recent_deliveries = []
+        for deliv in recent_qs:
+            notif = deliv.notification
+            meta = notif.metadata or {}
+            user_email = getattr(notif.user, "email", "") or ""
+            masked_user = (
+                f"{user_email[:2]}***@{user_email.split('@')[-1]}"
+                if "@" in user_email
+                else str(notif.user_id)
+            )
+            recent_deliveries.append({
+                "id": str(deliv.id),
+                "notification_id": str(notif.id),
+                "notification_type": notif.notification_type,
+                "channel": deliv.channel,
+                "status": deliv.status,
+                "attempt_count": deliv.attempt_count,
+                "error_message": deliv.error_message or "",
+                "order_id": meta.get("order_id", ""),
+                "order_number": meta.get("order_number", ""),
+                "user_ref": masked_user,
+                "sent_at": deliv.sent_at.isoformat() if deliv.sent_at else None,
+                "updated_at": deliv.updated_at.isoformat(),
+            })
+
+        return success_response(
+            data={
+                "summary": channel_counts,
+                "recent_deliveries": recent_deliveries,
+            },
+            message="Notification operational metrics retrieved.",
+        )
+
+
+class AdminNotificationRetryView(APIView):
+    """POST /api/v1/notifications/admin/<uuid:pk>/retry/"""
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+    def post(self, request, pk):
+        notif = Notification.objects.select_related("user").filter(pk=pk).first()
+        if not notif:
+            return error_response("Notification not found.", status_code=status.HTTP_404_NOT_FOUND)
+
+        retried = NotificationService.retry_failed_deliveries(notif, context=notif.metadata or {})
+        return success_response(
+            data={"retried_channels": [d.channel for d in retried]},
+            message=f"Retried {len(retried)} failed/pending delivery channel(s).",
         )

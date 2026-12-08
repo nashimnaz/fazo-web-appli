@@ -188,6 +188,7 @@ class ReturnStateMachineService:
 
     STATUS_NOTIFICATION_MAP = {
         ReturnStatus.REQUESTED: NotificationType.RETURN_REQUESTED,
+        ReturnStatus.UNDER_REVIEW: NotificationType.RETURN_REQUESTED,
         ReturnStatus.APPROVED: NotificationType.RETURN_APPROVED,
         ReturnStatus.REJECTED: NotificationType.RETURN_REJECTED,
         ReturnStatus.REVERSE_SHIPMENT_CREATED: NotificationType.ORDER_PACKED,
@@ -200,7 +201,7 @@ class ReturnStateMachineService:
         ReturnStatus.VERIFICATION_PASSED: NotificationType.ORDER_PACKED,
         ReturnStatus.QC_FAILED: NotificationType.ORDER_CANCELLED,
         ReturnStatus.VERIFICATION_FAILED: NotificationType.ORDER_CANCELLED,
-        ReturnStatus.REFUND_PENDING: NotificationType.ORDER_PACKED,
+        ReturnStatus.REFUND_PENDING: NotificationType.REFUND_INITIATED,
         ReturnStatus.REFUNDED: NotificationType.REFUND_COMPLETED,
         ReturnStatus.REPLACEMENT_APPROVED: NotificationType.ORDER_PACKED,
         ReturnStatus.NEW_SHIPMENT_CREATED: NotificationType.ORDER_PACKED,
@@ -275,35 +276,56 @@ class ReturnStateMachineService:
                 },
             )
 
-            # Trigger NotificationService if mapping exists
+            # Trigger NotificationService after transaction commit with complete context & phone resolution
             notif_type = cls.STATUS_NOTIFICATION_MAP.get(target_status)
             if notif_type:
                 try:
-                    c_name = (
-                        getattr(return_req.customer, "full_name", None)
-                        or getattr(return_req.customer, "first_name", None)
-                        or "Doctor"
+                    from apps.notifications.models import DeliveryChannel
+                    from apps.notifications.services.order_events import (
+                        dispatch_notification_safe,
+                        resolve_customer_name,
+                        resolve_customer_phone,
                     )
-                    cust_phone = (
-                        getattr(return_req.customer, "phone_number", None)
-                        or getattr(getattr(return_req.customer, "profile", None), "phone_number", None)
-                    )
-                    NotificationService.create(
-                        user=return_req.customer,
+
+                    c_name = resolve_customer_name(return_req.customer, order=return_req.order)
+                    cust_phone = resolve_customer_phone(return_req.customer, order=return_req.order)
+                    ord_num = return_req.order.order_number or str(return_req.order.id)[:8]
+                    refund_amt = str(getattr(return_req, "total_refund_amount", "") or "")
+                    refund_obj = getattr(return_req, "refund", None)
+                    if refund_obj and getattr(refund_obj, "amount", None):
+                        refund_amt = str(refund_obj.amount)
+                    razorpay_rfnd_id = getattr(refund_obj, "razorpay_refund_id", "") if refund_obj else ""
+
+                    dispatch_notification_safe(
+                        user_id=str(return_req.customer.id),
                         notification_type=notif_type,
+                        idempotency_key=f"return_{return_req.id}_{target_status}",
                         title=f"Return Status Update: {return_req.get_status_display()}",
-                        message=f"Your return request for Order #{return_req.order.order_number} is now: {return_req.get_status_display()}.",
+                        message=f"Your return request for Order #{ord_num} is now: {return_req.get_status_display()}.",
+                        action_url="/orders/returns",
+                        channels=[
+                            DeliveryChannel.IN_APP,
+                            DeliveryChannel.PUSH,
+                            DeliveryChannel.EMAIL,
+                            DeliveryChannel.SMS,
+                        ],
                         metadata={
                             "return_id": str(return_req.id),
                             "order_id": str(return_req.order.id),
                             "status": target_status,
-                            "order_number": return_req.order.order_number,
+                            "order_number": ord_num,
+                            "refund_amount": refund_amt,
                         },
                         context={
                             "customer_name": c_name,
-                            "order_number": return_req.order.order_number,
+                            "first_name": c_name,
+                            "order_number": ord_num,
                             "return_window": "7 days",
                             "phone": cust_phone,
+                            "refund_amount": refund_amt,
+                            "amount": refund_amt,
+                            "total_amount": refund_amt,
+                            "razorpay_refund_id": razorpay_rfnd_id or "",
                         },
                     )
                 except Exception as exc:

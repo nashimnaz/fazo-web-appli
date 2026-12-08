@@ -114,6 +114,8 @@ def deliver_notification_async(
         return {"status": "dropped", "reason": "user_not_found", "task_id": str(self.request.id)}
 
     try:
+        from apps.notifications.models import DeliveryStatus
+
         notification = NotificationService.create(
             user=user,
             notification_type=notification_type,
@@ -125,16 +127,35 @@ def deliver_notification_async(
             message=message,
             priority=priority,
             metadata=metadata,
+            retry_pending=True,
         )
+
+        retryable_deliveries = list(
+            notification.deliveries.filter(status=DeliveryStatus.RETRYING)
+        )
+        if retryable_deliveries and self and hasattr(self, "request"):
+            err_detail = "; ".join(
+                f"{d.channel}: {d.error_message or 'transient failure'}"
+                for d in retryable_deliveries
+            )
+            max_retries = getattr(self, "max_retries", 3)
+            if self.request.retries < max_retries:
+                raise ConnectionError(f"Retryable channel failures: {err_detail}")
+            # Exhausted retries: promote remaining RETRYING records to FAILED so monitoring is honest
+            notification.deliveries.filter(status=DeliveryStatus.RETRYING).update(
+                status=DeliveryStatus.FAILED
+            )
 
         logger.info(
             "[NOTIFY_TASK] Notification delivered task_id=%s notification_id=%s type=%s",
-            self.request.id, str(notification.id), notification_type,
+            self.request.id if self and hasattr(self, "request") else "sync",
+            str(notification.id),
+            notification_type,
         )
         return {
             "status": "ok",
             "notification_id": str(notification.id),
-            "task_id": str(self.request.id),
+            "task_id": str(self.request.id) if self and hasattr(self, "request") else "sync",
         }
 
     except Exception as exc:

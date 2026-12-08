@@ -62,6 +62,9 @@ class NotificationService:
         NotificationType.ORDER_CANCELLED: NotificationCategory.ORDERS,
         NotificationType.REFUND_INITIATED: NotificationCategory.ORDERS,
         NotificationType.REFUND_COMPLETED: NotificationCategory.ORDERS,
+        NotificationType.RETURN_REQUESTED: NotificationCategory.ORDERS,
+        NotificationType.RETURN_APPROVED: NotificationCategory.ORDERS,
+        NotificationType.RETURN_REJECTED: NotificationCategory.ORDERS,
 
         NotificationType.SUPPORT_CREATED: NotificationCategory.SUPPORT,
         NotificationType.SUPPORT_REPLY: NotificationCategory.SUPPORT,
@@ -82,6 +85,85 @@ class NotificationService:
     }
 
     @classmethod
+    def get_preferences(cls, user):
+        from apps.notifications.models import NotificationPreference
+        pref, _ = NotificationPreference.objects.get_or_create(user=user)
+        return pref
+
+    @classmethod
+    def _filter_channels_by_preference(cls, user, category: str, target_channels: List[str]) -> List[str]:
+        """Respect customer NotificationPreference while keeping critical security alerts active."""
+        try:
+            pref = cls.get_preferences(user)
+        except Exception:
+            return target_channels
+
+        if category == NotificationCategory.AUTHENTICATION:
+            # Transactional security alerts remain enabled unless user turned off specific non-critical channels
+            return [
+                ch for ch in target_channels
+                if not (ch == DeliveryChannel.PUSH and not pref.push_enabled)
+                and not (ch == DeliveryChannel.EMAIL and not pref.email_enabled)
+            ]
+
+        if category == NotificationCategory.ORDERS and not pref.order_updates:
+            return [DeliveryChannel.IN_APP] if pref.in_app_enabled else []
+
+        if category == NotificationCategory.OFFERS and not pref.promotional_updates:
+            return []
+
+        filtered = []
+        for ch in target_channels:
+            if ch == DeliveryChannel.IN_APP and not pref.in_app_enabled:
+                continue
+            if ch == DeliveryChannel.SMS and not pref.sms_enabled:
+                continue
+            if ch == DeliveryChannel.EMAIL and not pref.email_enabled:
+                continue
+            if ch == DeliveryChannel.PUSH and not pref.push_enabled:
+                continue
+            filtered.append(ch)
+        return filtered
+
+    @classmethod
+    def _determine_target_channels(cls, user, notification_type: str, category: str, channels: Optional[List[str]]) -> List[str]:
+        target_channels = list(channels) if channels else [DeliveryChannel.IN_APP, DeliveryChannel.PUSH]
+        if DeliveryChannel.PUSH not in target_channels:
+            target_channels.append(DeliveryChannel.PUSH)
+        if notification_type in SMSChannel.get_allowed_sms_types() and DeliveryChannel.SMS not in target_channels:
+            target_channels.append(DeliveryChannel.SMS)
+        if notification_type in EmailChannel.ALLOWED_EMAIL_TYPES and DeliveryChannel.EMAIL not in target_channels:
+            target_channels.append(DeliveryChannel.EMAIL)
+        return cls._filter_channels_by_preference(user, category, target_channels)
+
+    @classmethod
+    def retry_failed_deliveries(
+        cls,
+        notification: Notification,
+        context: Optional[Dict[str, Any]] = None,
+        channels: Optional[List[str]] = None,
+    ) -> List[NotificationDelivery]:
+        """Re-attempt only FAILED/RETRYING deliveries for an idempotent notification."""
+        ctx = context or notification.metadata or {}
+        _, _, rendered_sms = NotificationTemplateEngine.render(notification.notification_type, ctx)
+        delivery_ctx = {**ctx, "sms_text": rendered_sms}
+
+        target_channels = channels or [DeliveryChannel.IN_APP, DeliveryChannel.PUSH, DeliveryChannel.SMS, DeliveryChannel.EMAIL]
+        retried: List[NotificationDelivery] = []
+        for deliv in notification.deliveries.filter(
+            channel__in=target_channels,
+            status__in=[DeliveryStatus.RETRYING, DeliveryStatus.FAILED],
+        ):
+            handler = cls.CHANNEL_HANDLERS.get(deliv.channel)
+            if handler:
+                try:
+                    updated = handler.deliver(notification, delivery_ctx)
+                    retried.append(updated)
+                except Exception as exc:
+                    logger.error("[NotificationService Retry Error] Channel '%s' failed: %s", deliv.channel, exc, exc_info=True)
+        return retried
+
+    @classmethod
     def create(
         cls,
         user,
@@ -96,13 +178,14 @@ class NotificationService:
         channels: Optional[List[str]] = None,
         expires_at: Optional[Any] = None,
         context: Optional[Dict[str, Any]] = None,
+        retry_pending: bool = False,
     ) -> Notification:
         """
         Creates a new notification and dispatches it to configured channels.
 
         - Idempotency Protection: Prevents duplicate creation if idempotency_key matches an existing record.
-        - Template Rendering: Automatically generates title, message, and sms_text if not provided.
-        - Asynchronous / Queue Ready: Decouples notification storage from channel delivery.
+        - Per-channel preference filtering & fault isolation: One failing channel never blocks others.
+        - Retry Support: When retry_pending=True on an existing idempotent notification, only retries RETRYING/FAILED channels.
         """
         if not user:
             raise ValueError("User reference is required to create a notification.")
@@ -114,7 +197,14 @@ class NotificationService:
         if idempotency_key:
             existing = Notification.objects.filter(idempotency_key=idempotency_key).first()
             if existing:
-                logger.info(f"[NotificationService] Idempotency key match: '{idempotency_key}'. Returning existing notification {existing.id}.")
+                if retry_pending:
+                    cls.retry_failed_deliveries(existing, context=context, channels=channels)
+                else:
+                    logger.info(
+                        "[NotificationService] Idempotency key match: '%s'. Returning existing notification %s.",
+                        idempotency_key,
+                        existing.id,
+                    )
                 return existing
 
         # Template Rendering
@@ -142,14 +232,9 @@ class NotificationService:
             expires_at=expires_at,
         )
 
-        # Requirement 1 & 10: Determine Target Channels
-        target_channels = list(channels) if channels else [DeliveryChannel.IN_APP]
-        if notification_type in SMSChannel.ALLOWED_SMS_TYPES and DeliveryChannel.SMS not in target_channels:
-            target_channels.append(DeliveryChannel.SMS)
-        if notification_type in EmailChannel.ALLOWED_EMAIL_TYPES and DeliveryChannel.EMAIL not in target_channels:
-            target_channels.append(DeliveryChannel.EMAIL)
+        target_channels = cls._determine_target_channels(user, notification_type, final_category, channels)
 
-        # Execute Deliveries via Channel Handlers
+        # Execute Deliveries via Channel Handlers (one failure never blocks other channels)
         deliveries = []
         delivery_ctx = {**context, "sms_text": rendered_sms}
 
@@ -160,7 +245,7 @@ class NotificationService:
                     deliv = handler.deliver(notification, delivery_ctx)
                     deliveries.append(deliv)
                 except Exception as exc:
-                    logger.error(f"[NotificationService Error] Channel '{ch}' delivery failed: {exc}", exc_info=True)
+                    logger.error("[NotificationService Error] Channel '%s' delivery failed: %s", ch, exc, exc_info=True)
 
         # Requirement 9: Emit Signal Event for subscribers (WebSockets, SSE, FCM)
         try:
@@ -171,7 +256,7 @@ class NotificationService:
                 deliveries=deliveries,
             )
         except Exception as sig_err:
-            logger.warning(f"[NotificationService Warning] Signal emission failed: {sig_err}")
+            logger.warning("[NotificationService Warning] Signal emission failed: %s", sig_err)
 
         # Audit Event Logging
         AuditService.log_event(
@@ -186,7 +271,7 @@ class NotificationService:
             },
         )
 
-        logger.info(f"[NotificationService] Notification {notification.id} ({notification_type}) created for {user.email}.")
+        logger.info("[NotificationService] Notification %s (%s) created for %s.", notification.id, notification_type, user.email)
         return notification
 
     @classmethod

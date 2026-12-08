@@ -19,98 +19,148 @@ logger = logging.getLogger("faazo.shipping")
 
 def dispatch_shipment_notification(shipment: Shipment, event_type: str = None) -> None:
     """
-    Integrates Shipment Module directly with Centralized NotificationService.
-    Publishes real-time notifications across In-App, SMS, and Email channels.
-    Each shipment milestone sends a specific, human-readable notification title + body.
+    Integrates Shipment Module directly with Centralized NotificationService via OrderEvents.
+    Dispatches idempotent notifications after transaction commit across In-App, Push, SMS, and Email.
     """
     try:
-        from apps.notifications.services.notification_service import NotificationService
-        from apps.notifications.models import NotificationType
+        from apps.notifications.models import DeliveryChannel, NotificationPriority, NotificationType
+        from apps.notifications.services.order_events import dispatch_order_lifecycle_notification
 
-        order_number = shipment.order.order_number
+        order = shipment.order
+        order_number = order.order_number or str(order.id)[:8]
         courier = shipment.courier_name or "Courier"
         awb = shipment.awb_number or "Assigned"
         location = shipment.current_location or ""
 
-        # Per-milestone notification type, title, and body
+        # Map each shipment milestone to accurate NotificationType, copy, and priority
         milestone_map = {
             ShipmentStatus.CREATED: (
                 NotificationType.ORDER_PACKED,
                 f"Order #{order_number} — Shipment Created",
                 f"Your shipment has been created and assigned to {courier} (AWB: {awb}). "
                 f"Your order is being prepared for pickup.",
+                NotificationPriority.NORMAL,
             ),
             ShipmentStatus.PICKUP_SCHEDULED: (
                 NotificationType.ORDER_PACKED,
                 f"Order #{order_number} — Pickup Scheduled",
                 f"Pickup has been arranged with {courier}. Your parcel is at our warehouse "
                 f"waiting to be collected.",
+                NotificationPriority.NORMAL,
             ),
             ShipmentStatus.PICKED_UP: (
                 NotificationType.ORDER_SHIPPED,
                 f"Order #{order_number} — Picked Up!",
                 f"Your order has been picked up from our warehouse by {courier} "
                 f"and is now on its way." + (f" Location: {location}." if location else ""),
+                NotificationPriority.HIGH,
             ),
             ShipmentStatus.IN_TRANSIT: (
                 NotificationType.ORDER_SHIPPED,
                 f"Order #{order_number} — In Transit",
                 f"Your order is currently in transit with {courier} (AWB: {awb})."
                 + (f" Current location: {location}." if location else ""),
+                NotificationPriority.NORMAL,
             ),
             ShipmentStatus.REACHED_HUB: (
                 NotificationType.ORDER_SHIPPED,
                 f"Order #{order_number} — Reached Destination Hub",
                 f"Your parcel has reached the destination hub and will be dispatched for delivery soon."
                 + (f" Hub: {location}." if location else ""),
+                NotificationPriority.NORMAL,
             ),
             ShipmentStatus.OUT_FOR_DELIVERY: (
                 NotificationType.OUT_FOR_DELIVERY,
-                f"Order #{order_number} — Out for Delivery 🚚",
+                f"Order #{order_number} — Out for Delivery",
                 f"Great news! Your order is out for delivery today with {courier}. "
                 f"Please ensure someone is available to receive it.",
+                NotificationPriority.HIGH,
             ),
             ShipmentStatus.DELIVERED: (
                 NotificationType.ORDER_DELIVERED,
-                f"Order #{order_number} — Delivered! ✅",
+                f"Order #{order_number} — Delivered!",
                 f"Your order has been successfully delivered. Thank you for choosing FAAZO!",
+                NotificationPriority.HIGH,
             ),
             ShipmentStatus.FAILED_DELIVERY: (
                 NotificationType.ORDER_SHIPPED,
                 f"Order #{order_number} — Delivery Attempt Failed",
                 f"{courier} attempted delivery but was unsuccessful. "
                 f"A re-delivery will be attempted. Please ensure someone is available.",
+                NotificationPriority.URGENT,
             ),
             ShipmentStatus.RTO_INITIATED: (
-                NotificationType.ORDER_SHIPPED,
-                f"Order #{order_number} — Return Initiated",
-                f"Your order is being returned to our warehouse. "
-                f"Our team will reach out to you shortly.",
+                NotificationType.ORDER_CANCELLED,
+                f"Order #{order_number} — Return to Origin Initiated",
+                f"Your order is being returned to our warehouse. Our team will reach out to you shortly.",
+                NotificationPriority.HIGH,
+            ),
+            ShipmentStatus.RTO_IN_TRANSIT: (
+                NotificationType.ORDER_CANCELLED,
+                f"Order #{order_number} — Returning to Origin",
+                f"Your shipment is returning to FAAZO warehouse with {courier}.",
+                NotificationPriority.NORMAL,
+            ),
+            ShipmentStatus.RTO_DELIVERED: (
+                NotificationType.ORDER_CANCELLED,
+                f"Order #{order_number} — Returned to Warehouse",
+                f"Your undelivered shipment has been received back at our warehouse. Support will contact you.",
+                NotificationPriority.HIGH,
+            ),
+            ShipmentStatus.LOST: (
+                NotificationType.ORDER_CANCELLED,
+                f"Order #{order_number} — Shipment Exception Alert",
+                f"There is a transit exception with {courier} (AWB: {awb}). Our team is resolving it urgently.",
+                NotificationPriority.URGENT,
             ),
             ShipmentStatus.CANCELLED: (
                 NotificationType.ORDER_CANCELLED,
                 f"Order #{order_number} — Shipment Cancelled",
-                f"The shipment for your order has been cancelled. "
-                f"Please contact FAAZO support for assistance.",
+                f"The shipment for your order has been cancelled. Please contact FAAZO support for assistance.",
+                NotificationPriority.HIGH,
             ),
         }
 
-        notif_type, title, body = milestone_map.get(
+        notif_type, title, body, priority = milestone_map.get(
             shipment.shipment_status,
             (
                 NotificationType.ORDER_SHIPPED,
                 f"Shipment Update — Order #{order_number}",
                 f"Your shipment ({courier} - AWB: {awb}) status: {shipment.get_shipment_status_display()}.",
+                NotificationPriority.NORMAL,
             ),
         )
 
-        NotificationService.create(
-            user=shipment.order.user,
-            notification_type=notif_type,
+        # Prevent duplicate ORDER_SHIPPED SMS across Picked Up -> In Transit -> Reached Hub scans
+        channels = [DeliveryChannel.IN_APP, DeliveryChannel.PUSH, DeliveryChannel.EMAIL, DeliveryChannel.SMS]
+        if notif_type == NotificationType.ORDER_SHIPPED:
+            from apps.notifications.models import DeliveryStatus, NotificationDelivery
+            shipped_sms_already_sent = NotificationDelivery.objects.filter(
+                notification__user=order.user,
+                notification__notification_type=NotificationType.ORDER_SHIPPED,
+                notification__metadata__order_id=str(order.id),
+                channel=DeliveryChannel.SMS,
+                status__in=[DeliveryStatus.SENT, DeliveryStatus.DELIVERED],
+            ).exists()
+            if shipped_sms_already_sent:
+                channels = [DeliveryChannel.IN_APP, DeliveryChannel.PUSH]
+
+        dispatch_order_lifecycle_notification(
+            order,
+            notif_type,
+            idempotency_key=f"shipment_{shipment.id}_{shipment.shipment_status}",
             title=title,
             message=body,
-            metadata={
-                "order_id": str(shipment.order.id),
+            priority=priority,
+            channels=channels,
+            action_url=f"/orders/{order.id}",
+            extra_context={
+                "courier_name": courier,
+                "awb_number": awb,
+                "location": location,
+                "reason": shipment.get_shipment_status_display(),
+            },
+            extra_metadata={
                 "shipment_id": str(shipment.id),
                 "shipment_number": shipment.shipment_number,
                 "awb_number": shipment.awb_number,
@@ -121,8 +171,8 @@ def dispatch_shipment_notification(shipment: Shipment, event_type: str = None) -
             },
         )
         logger.info(
-            "Dispatched '%s' notification for shipment %s (Status: %s)",
-            shipment.shipment_status, shipment.shipment_number, shipment.shipment_status
+            "Scheduled '%s' notification for shipment %s (Status: %s)",
+            notif_type, shipment.shipment_number, shipment.shipment_status
         )
     except Exception as exc:
         logger.warning("Notification Service dispatch skipped or encountered non-fatal error: %s", exc)

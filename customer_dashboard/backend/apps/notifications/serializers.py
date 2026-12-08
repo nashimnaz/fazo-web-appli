@@ -1,5 +1,10 @@
 from rest_framework import serializers
-from apps.notifications.models import Notification, NotificationDelivery
+from apps.notifications.models import (
+    Notification,
+    NotificationDelivery,
+    NotificationPreference,
+    PushDeviceToken,
+)
 
 
 class NotificationDeliverySerializer(serializers.ModelSerializer):
@@ -41,3 +46,37 @@ class NotificationSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = ["id", "is_read", "read_at", "created_at", "updated_at"]
+
+
+class PushDeviceTokenSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PushDeviceToken
+        fields = [
+            "id",
+            "token",
+            "provider",
+            "platform",
+            "device_id",
+            "device_name",
+            "app_version",
+            "is_active",
+            "last_seen_at",
+            "created_at",
+        ]
+        read_only_fields = ["id", "is_active", "last_seen_at", "created_at"]
+
+
+class NotificationPreferenceSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NotificationPreference
+        fields = [
+            "sms_enabled",
+            "push_enabled",
+            "email_enabled",
+            "in_app_enabled",
+            "order_updates",
+            "promotional_updates",
+            "security_alerts",
+            "updated_at",
+        ]
+        read_only_fields = ["updated_at"]

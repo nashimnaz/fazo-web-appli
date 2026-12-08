@@ -24,19 +24,25 @@ export default function AdminNotificationsPage() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [markingAll, setMarkingAll] = useState(false);
+  const [monitoring, setMonitoring] = useState<any>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
 
   const loadNotifications = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [listRes, count] = await Promise.all([
+      const [listRes, count, monRes] = await Promise.all([
         notificationsService.getAll(),
         notificationsService.getUnreadCount(),
+        notificationsService.getMonitoring(30),
       ]);
       if (listRes.success && Array.isArray(listRes.data)) {
         setNotifications(listRes.data);
       } else {
         setError(listRes.message || 'Failed to load notifications.');
+      }
+      if (monRes.success && monRes.data) {
+        setMonitoring(monRes.data);
       }
       setUnreadNotifCount(count);
     } catch (err: any) {
@@ -45,6 +51,18 @@ export default function AdminNotificationsPage() {
       setLoading(false);
     }
   }, [setUnreadNotifCount]);
+
+  const handleRetryDelivery = async (notificationId: string) => {
+    setRetryingId(notificationId);
+    const res = await notificationsService.retryDelivery(notificationId);
+    setRetryingId(null);
+    if (res.success) {
+      toast.success('Retry Triggered', res.message || 'Re-dispatched failed channels.');
+      void loadNotifications();
+    } else {
+      toast.error('Retry Failed', res.message || 'Could not retry notification delivery.');
+    }
+  };
 
   useEffect(() => {
     loadNotifications();
@@ -213,6 +231,65 @@ export default function AdminNotificationsPage() {
           </div>
         )}
       </div>
+
+      {/* Operational SMS / Push / In-App Delivery Monitor */}
+      {monitoring?.summary && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {[
+              { label: 'SMS Submitted', value: monitoring.summary.sms_submitted ?? 0 },
+              { label: 'SMS Confirmed', value: monitoring.summary.sms_delivered ?? 0 },
+              { label: 'SMS Failed', value: monitoring.summary.sms_failed ?? 0 },
+              { label: 'Push Sent', value: monitoring.summary.push_sent ?? 0 },
+              { label: 'Push Failed', value: monitoring.summary.push_failed ?? 0 },
+              { label: 'Pending Outbox', value: monitoring.summary.pending_outbox_jobs ?? 0 },
+            ].map((stat) => (
+              <div key={stat.label} className="bg-white rounded-xl border border-slate-100 p-3.5 shadow-2xs">
+                <p className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">{stat.label}</p>
+                <p className="text-xl font-black text-slate-800 mt-1">{stat.value}</p>
+              </div>
+            ))}
+          </div>
+
+          {Array.isArray(monitoring.recent_deliveries) && monitoring.recent_deliveries.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+              <div className="px-5 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                <h2 className="text-xs font-black uppercase tracking-wider text-slate-700">
+                  Channel Delivery Telemetry (SMS / Push / Email)
+                </h2>
+                <span className="text-[11px] font-semibold text-slate-400">
+                  Active Devices: {monitoring.summary.active_push_tokens ?? 0}
+                </span>
+              </div>
+              <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                {monitoring.recent_deliveries.map((deliv: any) => (
+                  <div key={deliv.id} className="px-5 py-3 flex items-center justify-between gap-4 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-800 truncate">
+                        {deliv.channel} • {deliv.notification_type}
+                        {deliv.order_number ? ` (Order #${deliv.order_number})` : ''}
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Status: <span className="font-bold">{deliv.status}</span> • Attempts: {deliv.attempt_count}
+                        {deliv.error_message ? ` • Error: ${deliv.error_message}` : ''}
+                      </p>
+                    </div>
+                    {(deliv.status === 'FAILED' || deliv.status === 'RETRYING') && (
+                      <button
+                        onClick={() => void handleRetryDelivery(deliv.notification_id)}
+                        disabled={retryingId === deliv.notification_id}
+                        className="shrink-0 px-3 py-1 rounded-lg bg-[#005F63] text-white text-[11px] font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
+                      >
+                        {retryingId === deliv.notification_id ? 'Retrying...' : 'Retry'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

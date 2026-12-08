@@ -232,6 +232,15 @@ class AdminUpdatePackingStatusView(APIView):
                 created_by=request.user,
             )
 
+            if target == PackingStatus.PACKED and shipment.order_id:
+                from apps.notifications.models import NotificationType
+                from apps.notifications.services.order_events import dispatch_order_lifecycle_notification
+                dispatch_order_lifecycle_notification(
+                    shipment.order,
+                    NotificationType.ORDER_PACKED,
+                    idempotency_key=f"order_packed_{shipment.order_id}_{shipment.id}",
+                )
+
         shipment.refresh_from_db()
         serializer = ShipmentSerializer(shipment)
         return success_response(

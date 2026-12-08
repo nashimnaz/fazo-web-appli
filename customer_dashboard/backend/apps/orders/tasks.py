@@ -63,6 +63,7 @@ def post_order_success_notify(self=None, *, order_id: str) -> dict:
 
     try:
         from apps.notifications.models import DeliveryChannel
+        from apps.notifications.services.order_events import resolve_customer_phone, resolve_customer_name
 
         # Build order item summary context for email template
         items_serialized = []
@@ -73,18 +74,8 @@ def post_order_success_notify(self=None, *, order_id: str) -> dict:
                 "price": str(order_item.price),
             })
 
-        phone = (
-            order.shipping_mobile
-            or getattr(order.user, "phone_number", None)
-            or getattr(getattr(order.user, "profile", None), "phone_number", None)
-            or (order.shipping_address.mobile if order.shipping_address else None)
-        )
-
-        shipping_name = (
-            order.shipping_full_name
-            or getattr(order.user, "full_name", None)
-            or "Doctor"
-        )
+        phone = resolve_customer_phone(order.user, order=order)
+        shipping_name = resolve_customer_name(order.user, order=order)
 
         addr_line1 = order.shipping_line1 or (order.shipping_address.line1 if order.shipping_address else "")
         addr_line2 = order.shipping_line2 or (order.shipping_address.line2 if order.shipping_address else "")
@@ -98,7 +89,7 @@ def post_order_success_notify(self=None, *, order_id: str) -> dict:
             user=order.user,
             notification_type=NotificationType.ORDER_PLACED,
             idempotency_key=f"order_placed_{order_id}",
-            channels=[DeliveryChannel.IN_APP, DeliveryChannel.EMAIL, DeliveryChannel.SMS],
+            channels=[DeliveryChannel.IN_APP, DeliveryChannel.PUSH, DeliveryChannel.EMAIL, DeliveryChannel.SMS],
             context={
                 "order_id": str(order.id),
                 "order_number": order.order_number or str(order.id)[:8],

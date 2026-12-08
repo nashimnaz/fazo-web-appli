@@ -338,6 +338,38 @@ export const notificationsService = {
       return { success: false, message: err.message };
     }
   },
+
+  async getMonitoring(limit = 40): Promise<ServiceResponse<any>> {
+    try {
+      const res = await api.get('notifications/admin/monitoring/', { params: { limit } });
+      return {
+        success: true,
+        data: res.data?.data ?? res.data,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.response?.data?.error?.message || err.message || 'Failed to load monitoring data',
+        data: null,
+      };
+    }
+  },
+
+  async retryDelivery(notificationId: string): Promise<ServiceResponse<any>> {
+    try {
+      const res = await api.post(`notifications/admin/${notificationId}/retry/`);
+      return {
+        success: true,
+        data: res.data?.data ?? res.data,
+        message: res.data?.message || 'Retry dispatched',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.response?.data?.error?.message || err.message || 'Failed to retry delivery',
+      };
+    }
+  },
 };
 
 export const adminProductsService = {

@@ -1,5 +1,10 @@
 from django.contrib import admin
-from apps.notifications.models import Notification, NotificationDelivery
+from apps.notifications.models import (
+    Notification,
+    NotificationDelivery,
+    NotificationPreference,
+    PushDeviceToken,
+)
 
 
 class NotificationDeliveryInline(admin.TabularInline):
@@ -26,3 +31,20 @@ class NotificationDeliveryAdmin(admin.ModelAdmin):
     search_fields = ["notification__user__email", "notification__title", "error_message"]
     readonly_fields = ["id", "created_at", "updated_at"]
     ordering = ["-created_at"]
+
+
+@admin.register(PushDeviceToken)
+class PushDeviceTokenAdmin(admin.ModelAdmin):
+    list_display = ["id", "user", "provider", "platform", "device_name", "is_active", "last_seen_at"]
+    list_filter = ["provider", "platform", "is_active", "created_at"]
+    search_fields = ["user__email", "device_name", "device_id"]
+    readonly_fields = ["id", "created_at", "updated_at"]
+    ordering = ["-last_seen_at"]
+
+
+@admin.register(NotificationPreference)
+class NotificationPreferenceAdmin(admin.ModelAdmin):
+    list_display = ["id", "user", "sms_enabled", "push_enabled", "email_enabled", "in_app_enabled", "order_updates"]
+    list_filter = ["sms_enabled", "push_enabled", "email_enabled", "order_updates"]
+    search_fields = ["user__email"]
+    readonly_fields = ["id", "created_at", "updated_at"]
