@@ -12,44 +12,62 @@ from apps.homepage.models import (
 
 
 class Command(BaseCommand):
-    help = "Seed 3 clinical AI Hero Banners and 2 Promotional Banners (Desktop + 2.27:1 Mobile) for Web & App."
+    help = "Seed 4 engaging clinical Hero Banners and 8 Promotional Banners (Desktop + 2.27:1 Mobile) for Website & App."
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--refresh-images",
+            action="store_true",
+            help="Re-upload seed images onto matching titles even if an image already exists.",
+        )
 
     def handle(self, *args, **options):
         seed_dir = Path(__file__).resolve().parents[2] / "seed_banners"
+        refresh = bool(options.get("refresh_images"))
         if not seed_dir.exists():
             self.stderr.write(self.style.ERROR(f"Seed banners folder missing: {seed_dir}"))
             return
 
         hero_specs = [
             {
-                "title": "Precision Handpieces & Rotary Systems",
-                "heading": "Precision Performance Perfection",
-                "subheading": "High-speed titanium turbines & diamond rotary instruments",
-                "cta_text": "Explore Handpieces",
+                "title": "Modern Clinical Suite & 3D Imaging",
+                "heading": "Upgrade Your Dental Practice",
+                "subheading": "Smart operatory units, wireless 3D scanners & ergonomic care",
+                "cta_text": "Shop Equipment",
                 "cta_link": "/products",
                 "desktop_file": "hero-1-desktop.jpg",
                 "mobile_file": "hero-1-mobile.jpg",
                 "sort_order": 1,
             },
             {
-                "title": "Modern Operatory Chair & 3D Imaging",
-                "heading": "Engineered for Modern Practices",
-                "subheading": "Ergonomic dental units, LED lights & 3D intraoral scanners",
-                "cta_text": "Shop Equipment",
+                "title": "Precision Handpieces & Rotary Turbines",
+                "heading": "Precision Performance Perfection",
+                "subheading": "LED titanium high-speed handpieces & German diamond burs",
+                "cta_text": "Explore Handpieces",
                 "cta_link": "/products",
                 "desktop_file": "hero-2-desktop.jpg",
                 "mobile_file": "hero-2-mobile.jpg",
                 "sort_order": 2,
             },
             {
-                "title": "Implantology & Restorative Essentials",
-                "heading": "Implant & Restorative Collection",
-                "subheading": "Grade-5 titanium fixtures, ceramic crowns & composites",
-                "cta_text": "Explore Implants",
-                "cta_link": "/products",
+                "title": "Implantology & Restorative Offers",
+                "heading": "Implant & Restorative Essentials",
+                "subheading": "Save up to 35% on titanium implants, crowns & composites",
+                "cta_text": "View Offer Deals",
+                "cta_link": "/offers",
                 "desktop_file": "hero-3-desktop.jpg",
                 "mobile_file": "hero-3-mobile.jpg",
                 "sort_order": 3,
+            },
+            {
+                "title": "Sterilization & Clinic Hygiene Care",
+                "heading": "Class-B Autoclaves & Scaling",
+                "subheading": "Certified infection-control gear built for busy practices",
+                "cta_text": "Shop Hygiene",
+                "cta_link": "/special-offers",
+                "desktop_file": "hero-4-desktop.jpg",
+                "mobile_file": "hero-4-mobile.jpg",
+                "sort_order": 4,
             },
         ]
 
@@ -75,10 +93,10 @@ class Command(BaseCommand):
             slide.sort_order = spec["sort_order"]
             slide.is_active = True
 
-            if created or not slide.desktop_image:
+            if created or refresh or not slide.desktop_image:
                 with desk_path.open("rb") as f:
                     slide.desktop_image.save(spec["desktop_file"], File(f), save=False)
-            if created or not slide.mobile_image:
+            if created or refresh or not slide.mobile_image:
                 with mob_path.open("rb") as f:
                     slide.mobile_image.save(spec["mobile_file"], File(f), save=False)
 
@@ -92,8 +110,9 @@ class Command(BaseCommand):
             setting.save(update_fields=["is_section_enabled"])
 
         promo_specs = [
+            # Carousel promotional banners (4 slides)
             {
-                "title": "Endodontics & Surgical Optics Expo",
+                "title": "Mega Clinic Sale - Up to 40% Off",
                 "display_mode": BannerDisplayMode.CAROUSEL,
                 "placement": "carousel",
                 "destination_url": "/offers",
@@ -102,13 +121,68 @@ class Command(BaseCommand):
                 "sort_order": 1,
             },
             {
-                "title": "Clinical Sterilization & Scaler Bundle",
-                "display_mode": BannerDisplayMode.STANDALONE,
-                "placement": "below",
-                "destination_url": "/special-offers",
+                "title": "Clinic Upgrade - Operatory Chairs",
+                "display_mode": BannerDisplayMode.CAROUSEL,
+                "placement": "carousel",
+                "destination_url": "/products",
                 "desktop_file": "promo-2-desktop.jpg",
                 "mobile_file": "promo-2-mobile.jpg",
                 "sort_order": 2,
+            },
+            {
+                "title": "New Launch - Endodontics & Surgical Optics",
+                "display_mode": BannerDisplayMode.CAROUSEL,
+                "placement": "carousel",
+                "destination_url": "/new-arrivals",
+                "desktop_file": "promo-3-desktop.jpg",
+                "mobile_file": "promo-3-mobile.jpg",
+                "sort_order": 3,
+            },
+            {
+                "title": "Hot Offer - Titanium Handpieces 25% Off",
+                "display_mode": BannerDisplayMode.CAROUSEL,
+                "placement": "carousel",
+                "destination_url": "/special-offers",
+                "desktop_file": "promo-4-desktop.jpg",
+                "mobile_file": "promo-4-mobile.jpg",
+                "sort_order": 4,
+            },
+            # Standalone promotional banners (4 independent banners across placements)
+            {
+                "title": "Featured Series - Implant & Restorative Collection",
+                "display_mode": BannerDisplayMode.STANDALONE,
+                "placement": "carousel",
+                "destination_url": "/products",
+                "desktop_file": "promo-5-desktop.jpg",
+                "mobile_file": "promo-5-mobile.jpg",
+                "sort_order": 5,
+            },
+            {
+                "title": "Smart 3D Clinic Suite - Scanners & Chairs",
+                "display_mode": BannerDisplayMode.STANDALONE,
+                "placement": "below",
+                "destination_url": "/products",
+                "desktop_file": "promo-6-desktop.jpg",
+                "mobile_file": "promo-6-mobile.jpg",
+                "sort_order": 6,
+            },
+            {
+                "title": "Best Sellers - Sterilization & Scaler Kits",
+                "display_mode": BannerDisplayMode.STANDALONE,
+                "placement": "below",
+                "destination_url": "/best-sellers",
+                "desktop_file": "promo-7-desktop.jpg",
+                "mobile_file": "promo-7-mobile.jpg",
+                "sort_order": 7,
+            },
+            {
+                "title": "Flash Deal - Class-B Autoclave Pro",
+                "display_mode": BannerDisplayMode.STANDALONE,
+                "placement": "below",
+                "destination_url": "/offers",
+                "desktop_file": "promo-8-desktop.jpg",
+                "mobile_file": "promo-8-mobile.jpg",
+                "sort_order": 8,
             },
         ]
 
@@ -132,10 +206,10 @@ class Command(BaseCommand):
             banner.is_active = True
             banner.sort_order = spec["sort_order"]
 
-            if created or not banner.desktop_image:
+            if created or refresh or not banner.desktop_image:
                 with desk_path.open("rb") as f:
                     banner.desktop_image.save(spec["desktop_file"], File(f), save=False)
-            if created or not banner.mobile_image:
+            if created or refresh or not banner.mobile_image:
                 with mob_path.open("rb") as f:
                     banner.mobile_image.save(spec["mobile_file"], File(f), save=False)
 
