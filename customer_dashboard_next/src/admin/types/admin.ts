@@ -821,6 +821,27 @@ export interface DealerStats {
   approval_rate: number;
 }
 
+export interface DealerProductPriceItem {
+  id: string;
+  dealer: string;
+  dealer_name: string;
+  dealer_email: string;
+  dealer_company: string;
+  dealer_status: DealerStatus | null;
+  product: string;
+  product_name: string;
+  product_slug: string;
+  product_sku: string;
+  product_mrp: string | null;
+  product_selling_price: string | null;
+  default_dealer_price: string | null;
+  dealer_price: string;
+  is_active: boolean;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
 // ── Brand Deals Module ────────────────────────────────────────────────────────
 
 export interface BrandDealProduct {

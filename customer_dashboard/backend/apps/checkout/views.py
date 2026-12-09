@@ -94,9 +94,8 @@ def _resolve_preview_items(items_data):
 # Helper pricing calculator
 def calculate_checkout_pricing(user, cart_items, delivery_method, address=None, payment_method="upi"):
     from apps.common.tax_engine import calculate_order_tax_summary, determine_is_intra_state, get_warehouse_state
+    from apps.pricing.services import resolve_product_unit_price
     from .cod import calculate_cod_fee, check_cod_eligibility
-
-    from apps.homepage.models import get_active_brand_deal_price
 
     mrp_subtotal = Decimal("0.00")
     line_items = []
@@ -105,13 +104,7 @@ def calculate_checkout_pricing(user, cart_items, delivery_method, address=None, 
         pricing = getattr(item.product, 'pricing', None)
         if pricing:
             mrp_subtotal += pricing.mrp * item.quantity
-            deal_price = get_active_brand_deal_price(item.product)
-            if deal_price is not None:
-                price = deal_price
-            elif user.role == 'dealer' and getattr(user, 'dealer_status', '') == 'approved' and pricing.dealer_price is not None:
-                price = pricing.dealer_price
-            else:
-                price = pricing.effective_price
+            price = resolve_product_unit_price(item.product, user=user)
 
             gst_rate = pricing.gst_percentage
             hsn_code = getattr(pricing, 'hsn_code', '') or ''

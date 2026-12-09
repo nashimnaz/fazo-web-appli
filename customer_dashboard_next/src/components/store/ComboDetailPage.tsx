@@ -41,9 +41,9 @@ const ComboDetailPage: React.FC<ComboDetailPageProps> = ({
   onProductClick,
   onBuyNowDirect,
 }) => {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const { guardAction } = useGuestGuard(onOpenLoginModal, showToast);
-  const isDealer = user?.role === 'dealer';
+  const isDealer = user?.role === 'dealer' && user?.dealer_status === 'approved';
 
   const [combo, setCombo] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
@@ -78,7 +78,7 @@ const ComboDetailPage: React.FC<ComboDetailPageProps> = ({
       .finally(() => {
         setLoading(false);
       });
-  }, [activeComboId]);
+  }, [activeComboId, isAuthenticated, user?.id, user?.dealer_status]);
 
   // Image fade transition
   useEffect(() => {

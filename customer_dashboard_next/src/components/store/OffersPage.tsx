@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { api, getAbsoluteImageUrl } from '@/lib/api';
 import { useStore } from '@/contexts/StoreContext';
+import { useAuth } from '@/hooks/useAuth';
+import { useGuestGuard } from '@/hooks/useGuestGuard';
 import ListingToolbar, { SortOption } from './listing/ListingToolbar';
 import ActiveFilterChips from './listing/ActiveFilterChips';
 import ListingFilterSidebar, { FilterItemOption } from './listing/ListingFilterSidebar';
@@ -102,6 +104,8 @@ function mapRawOffers(rawData: any[]): OfferItem[] {
 
 export default function OffersPage({ initialPageContent, initialOffersRaw, setCartItems, showToast }: OffersPageProps) {
   const store = useStore();
+  const { isAuthenticated, user } = useAuth();
+  const { guardAction } = useGuestGuard(store.openLoginModal, showToast || store.showToast);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -196,7 +200,7 @@ export default function OffersPage({ initialPageContent, initialOffersRaw, setCa
   useEffect(() => {
     fetchPageContent();
     fetchOffers();
-  }, []);
+  }, [isAuthenticated, user?.id, user?.dealer_status]);
 
   // Compute Dynamic Featured and Hero Deals - ONLY display if an offer is explicitly set as featured promotion
   const featuredOffer = useMemo(() => {
@@ -369,8 +373,10 @@ export default function OffersPage({ initialPageContent, initialOffersRaw, setCa
       originalPrice: offer.originalPrice,
       sku: offer.productSku,
     };
+    if (!guardAction({ type: 'add-to-cart', payload: { item } })) return;
     if (store?.addItemToCart) {
       store.addItemToCart(item);
+      return;
     } else if (setCartItems) {
       setCartItems(prev => {
         const existing = prev.find(i => i.id === item.id);

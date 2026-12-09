@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { api } from '@/lib/api';
+import { useAuth } from '@/hooks/useAuth';
 import { ShowcaseProductItem } from '@/components/store/ShowcaseProductCard';
 import { ShowcaseProductCarousel } from '@/components/store/ShowcaseProductCarousel';
 
@@ -35,6 +36,7 @@ export default function TrendingProducts({
   settings: initialSettings = {},
   backendLoaded = false,
 }: TrendingProductsProps) {
+  const { isAuthenticated, user } = useAuth();
   const [productsState, setProductsState] = useState<TrendingProductData[]>(initialProducts);
   const [settings, setSettings] = useState<TrendingSectionSettings>(initialSettings);
 
@@ -61,7 +63,7 @@ export default function TrendingProducts({
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAuthenticated, user?.id, user?.dealer_status]);
 
   if (settings.is_active === false) {
     return null;

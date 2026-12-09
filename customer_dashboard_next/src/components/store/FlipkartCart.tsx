@@ -50,25 +50,33 @@ const FlipkartCart: React.FC<FlipkartCartProps> = ({
 
   // Backend cart calculations cache
   const [backendCart, setBackendCart] = useState<any>(null);
+  const cartQtySignature = useMemo(
+    () => validCartItems.map((item) => `${item.id}:${Number(item.qty) || 1}`).join('|'),
+    [validCartItems]
+  );
 
   useEffect(() => {
+    let active = true;
     if (isAuthenticated) {
       const getBackendCart = async () => {
         try {
           const { cartService } = await import('../../lib/services/cart');
           const res = await cartService.get();
-          if (res?.success && res?.data) {
+          if (active && res?.success && res?.data) {
             setBackendCart(res.data);
           }
         } catch (e) {
           console.error(e);
         }
       };
-      getBackendCart();
+      void getBackendCart();
     } else {
       setBackendCart(null);
     }
-  }, [isAuthenticated, validCartItems.length]);
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, cartQtySignature, user?.id, user?.dealer_status]);
 
   // Calculations
   const totalOriginalPrice =

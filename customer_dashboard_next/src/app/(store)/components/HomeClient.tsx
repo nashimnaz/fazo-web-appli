@@ -1,9 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useStore } from '@/contexts/StoreContext';
-import { getAbsoluteImageUrl } from '@/lib/api';
+import { useAuth } from '@/hooks/useAuth';
+import { api, getAbsoluteImageUrl } from '@/lib/api';
 import dynamic from 'next/dynamic';
 import Hero from '@/components/store/Hero';
 import CategoryList from '@/components/store/CategoryList';
@@ -82,6 +83,53 @@ export default function HomeClient({
 }: HomeClientProps) {
   const router = useRouter();
   const store = useStore();
+  const { user, isAuthenticated } = useAuth();
+  const [liveComboSection, setLiveComboSection] = useState<HomepageComboSection | null | undefined>(homepageComboSection);
+  const [liveHomepageOffers, setLiveHomepageOffers] = useState<HomepageSpecialOffer[]>(homepageOffers);
+  const [liveCustomSections, setLiveCustomSections] = useState<CustomSection[]>(customSections);
+
+  useEffect(() => {
+    setLiveComboSection(homepageComboSection);
+  }, [homepageComboSection]);
+
+  useEffect(() => {
+    setLiveHomepageOffers(homepageOffers);
+  }, [homepageOffers]);
+
+  useEffect(() => {
+    setLiveCustomSections(customSections);
+  }, [customSections]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      api.get('homepage/combo-deals/').catch(() => null),
+      api.get('homepage/offers/?placement=homepage').catch(() => null),
+      api.get('homepage/custom-product-sections/').catch(() => null),
+    ]).then(([comboRes, offersRes, customRes]) => {
+      if (!active) return;
+      if (comboRes?.data) {
+        const comboData = comboRes.data?.data ?? comboRes.data;
+        if (comboData && typeof comboData === 'object') {
+          setLiveComboSection(comboData);
+        }
+      }
+      if (offersRes?.data) {
+        const offersData = offersRes.data?.data ?? offersRes.data;
+        if (Array.isArray(offersData)) {
+          setLiveHomepageOffers(offersData);
+        }
+      }
+      if (customRes?.data) {
+        const customData = customRes.data?.data ?? customRes.data;
+        if (Array.isArray(customData)) {
+          setLiveCustomSections(customData);
+        }
+      }
+    });
+    return () => { active = false; };
+  }, [isAuthenticated, user?.id, user?.dealer_status]);
+
   const webinarBanners = useWebinarBanners({
     initialData: initialWebinarBanners,
     backendLoaded: Boolean(initialWebinarBanners),
@@ -263,9 +311,9 @@ export default function HomeClient({
       />
       <WebinarEventsBanner banners={belowCarouselBanners} />
       <BelowMostSearchedBanners banners={belowMostSearchedBanners} />
-      {homepageComboSection?.enabled && <HomepageComboDeals combos={homepageComboSection.combos} />}
-      <HomepageSpecialOffers offers={homepageOffers} />
-      <CustomProductSections sections={customSections} placement="showcases" />
+      {liveComboSection?.enabled && <HomepageComboDeals combos={liveComboSection.combos} />}
+      <HomepageSpecialOffers offers={liveHomepageOffers} />
+      <CustomProductSections sections={liveCustomSections} placement="showcases" />
     </>
   );
 
@@ -291,7 +339,7 @@ export default function HomeClient({
       <WhyChooseBanner />
       <DailyOffersSection initialOffers={safeDailyOffers} />
       <StandalonePromoBanners banners={afterDailyOffersBanners} ariaLabel="Featured offer banner" />
-      <CustomProductSections sections={customSections} placement="daily-offers" />
+      <CustomProductSections sections={liveCustomSections} placement="daily-offers" />
       {mostSearchedDisplayOrder <= 0 && renderMostSearchedSection()}
       {trendingDisplayOrder <= 0 && renderTrendingSection()}
       <BestSellers
@@ -308,7 +356,7 @@ export default function HomeClient({
         settings={initialNewArrivals ? initialNewArrivals.settings : undefined}
         backendLoaded={Boolean(initialNewArrivals)}
       />
-      <CustomProductSections sections={customSections} placement="new-arrivals" />
+      <CustomProductSections sections={liveCustomSections} placement="new-arrivals" />
       <WebinarEventsBanner banners={carouselBanners} />
       <StandalonePromoBanners banners={standalonePromotionalBanners} />
       {trendingDisplayOrder === 1 && renderTrendingSection()}
@@ -339,7 +387,7 @@ export default function HomeClient({
       />
       {trendingDisplayOrder >= 3 && renderTrendingSection()}
       {mostSearchedDisplayOrder >= 3 && renderMostSearchedSection()}
-      <CustomProductSections sections={customSections} placement="end" />
+      <CustomProductSections sections={liveCustomSections} placement="end" />
       <StandalonePromoBanners banners={beforeFooterBanners} ariaLabel="Bottom promotional banner" />
       <ProfessionalsChoice />
     </>

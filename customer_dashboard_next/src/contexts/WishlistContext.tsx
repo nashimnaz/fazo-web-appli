@@ -165,7 +165,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       fetchWishlist();
     }
-  }, [isAuthenticated, authLoading, isAdminRoute, user?.id]);
+  }, [isAuthenticated, authLoading, isAdminRoute, user?.id, user?.dealer_status]);
 
   // Save guest wishlist to localStorage whenever it changes (if not authenticated)
   const updateGuestStorage = (items: any[]) => {
@@ -271,6 +271,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       name: product.name || 'Clinical Product',
       category: product.category_name || product.category || '',
       price: product.pricing?.effective_price || product.price || 0,
+      originalPrice: product.pricing?.mrp || product.originalPrice || undefined,
       qty: 1,
       image: product.image_url || product.image || '',
     };

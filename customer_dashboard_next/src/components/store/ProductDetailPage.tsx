@@ -162,11 +162,13 @@ const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       .finally(() => {
         setFetching(false);
       });
-  }, [activeProductId]);
+  }, [activeProductId, isAuthenticated, user?.id, user?.dealer_status]);
+
+  const isApprovedDealer = user?.role === 'dealer' && user?.dealer_status === 'approved';
 
   const getResolvedPrice = (): number => {
     if (productData?.pricing && parseFloat(productData.pricing.selling_price || '0') > 0) {
-      if (user?.role === 'dealer' && productData.pricing.dealer_price) {
+      if (isApprovedDealer && productData.pricing.dealer_price) {
         return parseFloat(productData.pricing.dealer_price);
       }
       return parseFloat(productData.pricing.effective_price || productData.pricing.selling_price);
@@ -343,9 +345,12 @@ const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         const rawList = res.data?.data ?? res.data ?? [];
         if (Array.isArray(rawList)) {
           const mapped = rawList.map((p: any) => {
-            const sellPrice = p.pricing?.effective_price
-              ? parseFloat(p.pricing.effective_price)
-              : parseFloat(p.pricing?.selling_price || '0');
+            const sellPrice =
+              isApprovedDealer && p.pricing?.dealer_price
+                ? parseFloat(p.pricing.dealer_price)
+                : p.pricing?.effective_price
+                ? parseFloat(p.pricing.effective_price)
+                : parseFloat(p.pricing?.selling_price || '0');
             const mrpPrice = p.pricing?.mrp ? parseFloat(p.pricing.mrp) : null;
             const discountPct = p.pricing?.discount_percentage
               ? Math.round(p.pricing.discount_percentage)
@@ -446,7 +451,8 @@ const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       category: itemCat,
       price: getResolvedPrice(),
       qty: quantity,
-      image: itemImg
+      image: itemImg,
+      originalPrice: getResolvedOriginalPrice()
     };
     if (!guardAction({ type: 'add-to-cart', payload: { item } })) return;
     setCartItems(prev => {
@@ -464,7 +470,8 @@ const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           category: itemCat,
           price: getResolvedPrice(),
           qty: quantity,
-          image: itemImg
+          image: itemImg,
+          originalPrice: getResolvedOriginalPrice()
         }
       ];
     });
@@ -879,12 +886,12 @@ const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             <div className="mb-3">
               {productData?.pricing && parseFloat(productData.pricing.selling_price || '0') > 0 ? (
                 <>
-                  {user?.role === 'dealer' && productData.pricing.dealer_price ? (
-                    // Dealer view
+                  {isApprovedDealer && productData.pricing.dealer_price ? (
+                    // Approved Dealer view
                     <>
                       <div className="flex items-baseline gap-2.5 flex-wrap">
                         <span className="text-2xl font-black text-[#006670] font-display">
-                          ₹{parseFloat(productData.pricing.dealer_price).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                          ₹{parseFloat(productData.pricing.dealer_price).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                         </span>
                         <span className="text-xs text-slate-500 font-semibold font-sans">
                           (Dealer Price)

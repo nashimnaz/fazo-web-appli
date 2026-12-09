@@ -37,13 +37,13 @@ const FeaturedCombos: React.FC<FeaturedCombosProps> = ({
   const store = useStore();
   const { user, isAuthenticated } = useAuth();
   const { isInWishlist, toggleWishlist: dbToggleWishlist } = useWishlist();
-  const isDealer = user?.role === 'dealer';
+  const isDealer = user?.role === 'dealer' && user?.dealer_status === 'approved';
 
   const [combos, setCombos] = useState<any[]>(initialCombos || []);
   const [loading, setLoading] = useState(initialCombos ? false : true);
 
   useEffect(() => {
-    if (initialCombos && initialCombos.length > 0) return;
+    if (initialCombos && initialCombos.length > 0 && !isAuthenticated) return;
     api.get('combos/?is_featured=true')
       .then(res => {
         const data = res.data?.data ?? res.data?.results ?? res.data ?? [];
@@ -57,7 +57,7 @@ const FeaturedCombos: React.FC<FeaturedCombosProps> = ({
       .finally(() => {
         setLoading(false);
       });
-  }, [initialCombos]);
+  }, [initialCombos, isAuthenticated, user?.id, user?.dealer_status]);
 
   const isWishlisted = (id: string) => isInWishlist(id);
 

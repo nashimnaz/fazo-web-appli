@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ChevronRight, Sparkles, TrendingUp, Search, Package } from 'lucide-react';
 import { api } from '@/lib/api';
+import { useAuth } from '@/hooks/useAuth';
 import { ShowcaseProductCard, ShowcaseProductItem } from './ShowcaseProductCard';
 import ListingToolbar, { curatedSortOptions } from './listing/ListingToolbar';
 import ActiveFilterChips, { ActiveChipItem } from './listing/ActiveFilterChips';
@@ -44,6 +45,7 @@ export default function CuratedCollectionListingClient({
 }: CuratedCollectionListingClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { user, isAuthenticated } = useAuth();
 
   const urlCategory = searchParams.get('category') || '';
   const urlBrand = searchParams.get('brand') || '';
@@ -73,13 +75,18 @@ export default function CuratedCollectionListingClient({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setLoading(true);
+    let active = true;
+    setLoading(!initialCollection);
+    const shouldFetchCollection = !initialCollection || isAuthenticated;
     Promise.all([
-      initialCollection ? Promise.resolve({ data: { data: initialCollection } }) : api.get(endpoint).catch(() => ({ data: { data: {} } })),
+      shouldFetchCollection
+        ? api.get(endpoint).catch(() => ({ data: { data: initialCollection || {} } }))
+        : Promise.resolve({ data: { data: initialCollection } }),
       api.get('categories/?page_size=200').catch(() => ({ data: { data: [] } })),
       api.get('brands/?page_size=100').catch(() => ({ data: { data: [] } })),
     ])
       .then(([collectionRes, catRes, brandRes]) => {
+        if (!active) return;
         const colData = collectionRes.data?.data || collectionRes.data || {};
         if (colData.settings) {
           setSettings(colData.settings);
@@ -96,8 +103,11 @@ export default function CuratedCollectionListingClient({
       .catch((err) => {
         console.warn(`Failed to load ${itemName} listing:`, err);
       })
-      .finally(() => setLoading(false));
-  }, [endpoint, initialCollection, itemName]);
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [endpoint, initialCollection, itemName, isAuthenticated, user?.id, user?.dealer_status]);
 
   const filteredProducts = useMemo(() => {
     let result = [...allProducts];

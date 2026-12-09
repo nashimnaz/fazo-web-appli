@@ -13,6 +13,7 @@ import { useBreadcrumbSync } from '../contexts/BreadcrumbContext';
 import type { ColumnDef, Product, ProductPricing } from '../types/admin';
 import { adminService } from '../services/adminService';
 import StatCard from '../components/StatCard';
+import DealerPricingManager from '../components/DealerPricingManager';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PricingPage Component
@@ -28,6 +29,7 @@ const PricingPage: React.FC = () => {
   const toast = useToast();
 
   const [products, setProducts] = useState<Product[]>([]);
+  const [activeTab, setActiveTab] = useState<'global' | 'dealer'>('global');
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterBrand, setFilterBrand] = useState('');
@@ -141,6 +143,31 @@ const PricingPage: React.FC = () => {
       toast.error('MRP and Base Selling Price are required.');
       return;
     }
+    const mrpNum = Number(mrp);
+    const sellNum = Number(sellingPrice);
+    const offerNum = offerPrice.trim() ? Number(offerPrice) : null;
+    const dealerNum = dealerPrice.trim() ? Number(dealerPrice) : null;
+
+    if (!Number.isFinite(mrpNum) || mrpNum <= 0 || !Number.isFinite(sellNum) || sellNum <= 0) {
+      toast.error('MRP and Selling Price must be positive numbers.');
+      return;
+    }
+    if (sellNum > mrpNum) {
+      toast.error('Selling price cannot exceed MRP.');
+      return;
+    }
+    if (offerNum !== null && (!Number.isFinite(offerNum) || offerNum < 0 || offerNum > sellNum)) {
+      toast.error('Offer price must be between ₹0 and Selling Price.');
+      return;
+    }
+    if (dealerNum !== null && (!Number.isFinite(dealerNum) || dealerNum < 0 || dealerNum > sellNum)) {
+      toast.error('Dealer price must be between ₹0 and Selling Price.');
+      return;
+    }
+    if (offerStartDate.trim() && offerEndDate.trim() && offerStartDate > offerEndDate) {
+      toast.error('Offer end date must be on or after the start date.');
+      return;
+    }
     setSaving(true);
     try {
       const payload: Partial<ProductPricing> = {
@@ -158,11 +185,15 @@ const PricingPage: React.FC = () => {
         setQuickEditProduct(null);
         fetchProducts(); // Refresh list to update rates & discount calculations
       } else {
-        toast.error('Failed to update pricing details.');
+        toast.error(res.message || 'Failed to update pricing details.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      toast.error('An error occurred while saving.');
+      const errData = err?.response?.data?.errors || err?.response?.data?.error?.details;
+      const detailMsg = errData && typeof errData === 'object'
+        ? Object.values(errData).flat().join(' ')
+        : err?.response?.data?.message || err?.message;
+      toast.error(detailMsg || 'An error occurred while saving.');
     } finally {
       setSaving(false);
     }
@@ -326,9 +357,39 @@ const PricingPage: React.FC = () => {
       {/* Page Header */}
       <SectionHeader
         title="Pricing Operations"
-        subtitle="Configure Base Prices, Dealer Rates, Promotional Offers, and Tax Slabs."
+        subtitle="Configure Base Prices, Default & Dealer-Specific Rates, Promotional Offers, and Tax Slabs."
       />
 
+      {/* Tab Bar */}
+      <div className="flex items-center gap-1 bg-slate-100 rounded-xl p-1 w-fit">
+        <button
+          type="button"
+          onClick={() => setActiveTab('global')}
+          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+            activeTab === 'global'
+              ? 'bg-white text-slate-800 shadow-xs'
+              : 'text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          Global Product Pricing
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('dealer')}
+          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+            activeTab === 'dealer'
+              ? 'bg-white text-slate-800 shadow-xs'
+              : 'text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          Dealer-Specific Pricing
+        </button>
+      </div>
+
+      {activeTab === 'dealer' ? (
+        <DealerPricingManager />
+      ) : (
+        <>
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard stat={{ id: 'total', label: 'Total Products', value: stats.totalItems, variant: 'teal', icon: 'Package' }} />
@@ -559,6 +620,8 @@ const PricingPage: React.FC = () => {
           </div>
         </div>
       </AdminModal>
+        </>
+      )}
     </div>
   );
 };

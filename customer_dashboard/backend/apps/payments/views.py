@@ -146,9 +146,9 @@ class CreatePaymentOrderView(APIView):
         user = request.user
 
         # Check purchase permission (dealers must be approved)
-        if hasattr(user, "can_purchase") and not user.can_purchase:
+        if getattr(user, "role", None) == "dealer" and getattr(user, "dealer_status", None) != "approved":
             return error_response(
-                "Your account is not authorised to make purchases.",
+                "Your dealer account must be approved by an administrator before placing orders.",
                 status_code=status.HTTP_403_FORBIDDEN,
             )
 
@@ -205,7 +205,7 @@ class CreatePaymentOrderView(APIView):
         # Calculate pricing using existing checkout logic
         pricing = calculate_checkout_pricing(user, cart_items, delivery_method, address)
         total_amount = Decimal(str(pricing["total_amount"]))
-        amount_paise = int(round(total_amount * 100))
+        amount_paise = int((total_amount * Decimal("100")).quantize(Decimal("1")))
 
         if amount_paise < 100:
             return error_response(
@@ -257,7 +257,7 @@ class CreatePaymentOrderView(APIView):
                 existing.id,
                 existing.razorpay_order_id,
             )
-            amount_paise = int(total_amount * 100)
+            amount_paise = int((total_amount * Decimal("100")).quantize(Decimal("1")))
             receipt = f"faazo_{uuid.uuid4().hex[:12]}"
 
             try:
@@ -345,7 +345,7 @@ class CreatePaymentOrderView(APIView):
             )
 
         # No existing active record — create a fresh Razorpay order
-        amount_paise = int(total_amount * 100)
+        amount_paise = int((total_amount * Decimal("100")).quantize(Decimal("1")))
         receipt = f"faazo_{uuid.uuid4().hex[:12]}"
 
         try:
@@ -572,51 +572,57 @@ def create_order_from_payment(payment, razorpay_payment_id, razorpay_signature, 
             )
 
             from apps.common.tax_engine import extract_gst_from_inclusive, determine_is_intra_state, get_warehouse_state
+            from apps.pricing.services import resolve_product_unit_price
 
             warehouse_state = get_warehouse_state()
             delivery_state = address.state if address else warehouse_state
             is_intra = determine_is_intra_state(warehouse_state, delivery_state)
+            line_breakdowns = pricing.get("line_breakdowns") or []
 
-            # Create order items
-            for item in items_to_validate:
+            # Create order items using the frozen checkout snapshot first so OrderItem
+            # totals strictly match Payment.amount and Order.total_amount
+            for idx, item in enumerate(items_to_validate):
                 product = item["product"]
                 qty = item["quantity"]
-
                 pricing_obj = getattr(product, "pricing", None)
-                if pricing_obj:
-                    price = (
-                        pricing_obj.dealer_price
-                        if (
-                            user.role == "dealer"
-                            and user.dealer_status == "approved"
-                            and pricing_obj.dealer_price is not None
-                        )
-                        else pricing_obj.effective_price
+                hsn_code = getattr(pricing_obj, "hsn_code", "") or ""
+                snap_bd = line_breakdowns[idx] if idx < len(line_breakdowns) else None
+
+                if snap_bd and "unit_price_inclusive" in snap_bd:
+                    OrderItem.objects.create(
+                        order=order,
+                        product=product,
+                        quantity=qty,
+                        price=Decimal(str(snap_bd["unit_price_inclusive"])),
+                        gst_rate=Decimal(str(snap_bd.get("gst_rate", "18.00"))),
+                        hsn_code=hsn_code,
+                        taxable_value_per_unit=Decimal(str(snap_bd["taxable_value_per_unit"])),
+                        taxable_subtotal=Decimal(str(snap_bd["taxable_subtotal"])),
+                        cgst_amount=Decimal(str(snap_bd["cgst_amount"])),
+                        sgst_amount=Decimal(str(snap_bd["sgst_amount"])),
+                        igst_amount=Decimal(str(snap_bd["igst_amount"])),
+                        total_gst_amount=Decimal(str(snap_bd["total_gst_amount"])),
+                        is_intra_state=bool(snap_bd.get("is_intra_state", is_intra)),
                     )
-                    gst_rate = pricing_obj.gst_percentage
-                    hsn_code = getattr(pricing_obj, "hsn_code", "") or ""
                 else:
-                    price = Decimal("0.00")
-                    gst_rate = Decimal("18.00")
-                    hsn_code = ""
-
-                breakdown = extract_gst_from_inclusive(price, gst_rate, qty, is_intra)
-
-                OrderItem.objects.create(
-                    order=order,
-                    product=product,
-                    quantity=qty,
-                    price=breakdown["unit_price_inclusive"],
-                    gst_rate=breakdown["gst_rate"],
-                    hsn_code=hsn_code,
-                    taxable_value_per_unit=breakdown["taxable_value_per_unit"],
-                    taxable_subtotal=breakdown["taxable_subtotal"],
-                    cgst_amount=breakdown["cgst_amount"],
-                    sgst_amount=breakdown["sgst_amount"],
-                    igst_amount=breakdown["igst_amount"],
-                    total_gst_amount=breakdown["total_gst_amount"],
-                    is_intra_state=breakdown["is_intra_state"],
-                )
+                    price = resolve_product_unit_price(product, user=user) if pricing_obj else Decimal("0.00")
+                    gst_rate = pricing_obj.gst_percentage if pricing_obj else Decimal("18.00")
+                    breakdown = extract_gst_from_inclusive(price, gst_rate, qty, is_intra)
+                    OrderItem.objects.create(
+                        order=order,
+                        product=product,
+                        quantity=qty,
+                        price=breakdown["unit_price_inclusive"],
+                        gst_rate=breakdown["gst_rate"],
+                        hsn_code=hsn_code,
+                        taxable_value_per_unit=breakdown["taxable_value_per_unit"],
+                        taxable_subtotal=breakdown["taxable_subtotal"],
+                        cgst_amount=breakdown["cgst_amount"],
+                        sgst_amount=breakdown["sgst_amount"],
+                        igst_amount=breakdown["igst_amount"],
+                        total_gst_amount=breakdown["total_gst_amount"],
+                        is_intra_state=breakdown["is_intra_state"],
+                    )
 
             # Atomically reserve inventory stock
             reserve_items_stock(items_to_validate, inventory_map)

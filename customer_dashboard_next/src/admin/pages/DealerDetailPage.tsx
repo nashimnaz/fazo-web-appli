@@ -11,6 +11,7 @@ import {
   Check, Ban,
 } from 'lucide-react';
 import { useToast } from '../components/Toast';
+import DealerPricingManager from '../components/DealerPricingManager';
 import { adminDealersService } from '../services/adminService';
 import type { DealerApplication } from '../types/admin';
 
@@ -74,11 +75,12 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
 // Tab definitions
 // ─────────────────────────────────────────────────────────────────────────────
 
-type TabId = 'overview' | 'documents' | 'activity';
+type TabId = 'overview' | 'documents' | 'pricing' | 'activity';
 const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
-  { id: 'overview',   label: 'Overview',   icon: <User className="w-3.5 h-3.5" /> },
-  { id: 'documents',  label: 'Documents',  icon: <FileText className="w-3.5 h-3.5" /> },
-  { id: 'activity',   label: 'Activity',   icon: <Activity className="w-3.5 h-3.5" /> },
+  { id: 'overview',   label: 'Overview',       icon: <User className="w-3.5 h-3.5" /> },
+  { id: 'documents',  label: 'Documents',      icon: <FileText className="w-3.5 h-3.5" /> },
+  { id: 'pricing',    label: 'Custom Pricing', icon: <Award className="w-3.5 h-3.5" /> },
+  { id: 'activity',   label: 'Activity',       icon: <Activity className="w-3.5 h-3.5" /> },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -640,6 +642,12 @@ const DealerDetailPage: React.FC = () => {
           <OverviewTab app={app} onNotesChange={handleSaveNotes} notesLoading={notesLoading} />
         )}
         {activeTab === 'documents' && <DocumentsTab app={app} />}
+        {activeTab === 'pricing' && (
+          <DealerPricingManager
+            fixedDealerId={app.applicant_id}
+            fixedDealerLabel={app.company_name || app.applicant_name}
+          />
+        )}
         {activeTab === 'activity' && <ActivityTab app={app} />}
       </div>
 

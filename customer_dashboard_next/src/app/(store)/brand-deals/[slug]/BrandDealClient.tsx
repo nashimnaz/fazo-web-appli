@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -9,7 +9,9 @@ import {
   Layers, Package, CheckCircle2
 } from 'lucide-react';
 import { useStore } from '@/contexts/StoreContext';
-import { getAbsoluteImageUrl } from '@/lib/api';
+import { useAuth } from '@/hooks/useAuth';
+import { useGuestGuard } from '@/hooks/useGuestGuard';
+import { api, getAbsoluteImageUrl } from '@/lib/api';
 
 export interface BrandDealProductItem {
   id: string;
@@ -57,12 +59,34 @@ interface BrandDealClientProps {
   campaign: BrandDealDetail;
 }
 
-export default function BrandDealClient({ campaign }: BrandDealClientProps) {
+export default function BrandDealClient({ campaign: initialCampaign }: BrandDealClientProps) {
   const router = useRouter();
   const store = useStore();
+  const { user, isAuthenticated } = useAuth();
+  const { guardAction } = useGuestGuard(store.openLoginModal, store.showToast);
 
+  const [campaign, setCampaign] = useState<BrandDealDetail>(initialCampaign);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'featured' | 'price_low' | 'price_high' | 'discount'>('featured');
+
+  useEffect(() => {
+    setCampaign(initialCampaign);
+  }, [initialCampaign]);
+
+  useEffect(() => {
+    if (!initialCampaign?.slug) return;
+    let active = true;
+    api.get(`homepage/brand-deals/by-slug/${initialCampaign.slug}/`)
+      .then((res) => {
+        if (!active) return;
+        const data = res.data?.data ?? res.data;
+        if (data && data.id) {
+          setCampaign(data);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [initialCampaign?.slug, isAuthenticated, user?.id, user?.dealer_status]);
 
   const products = campaign.deal_products || [];
 
@@ -95,7 +119,7 @@ export default function BrandDealClient({ campaign }: BrandDealClientProps) {
   // Handle Add To Cart
   const handleAddToCart = (item: BrandDealProductItem, e?: React.MouseEvent) => {
     if (e) e.preventDefault();
-    store.addItemToCart({
+    const cartItem = {
       id: item.product,
       name: item.product_name,
       price: Number(item.deal_price),
@@ -103,14 +127,18 @@ export default function BrandDealClient({ campaign }: BrandDealClientProps) {
       qty: 1,
       image: item.product_image_url || '',
       category: 'Brand Deals',
-    });
-    store.showToast(`Added ${item.product_name} to cart at ₹${Number(item.deal_price).toLocaleString('en-IN')}`);
+    };
+    if (!guardAction({ type: 'add-to-cart', payload: { item: cartItem } })) return;
+    store.addItemToCart(cartItem);
+    if (user?.can_purchase !== false) {
+      store.showToast(`Added ${item.product_name} to cart at ₹${Number(item.deal_price).toLocaleString('en-IN')}`);
+    }
   };
 
   // Handle Buy Now (Direct to checkout with campaign item)
   const handleBuyNow = (item: BrandDealProductItem, e?: React.MouseEvent) => {
     if (e) e.preventDefault();
-    store.handleBuyNowDirect({
+    const cartItem = {
       id: item.product,
       name: item.product_name,
       price: Number(item.deal_price),
@@ -118,7 +146,9 @@ export default function BrandDealClient({ campaign }: BrandDealClientProps) {
       qty: 1,
       image: item.product_image_url || '',
       category: 'Brand Deals',
-    });
+    };
+    if (!guardAction({ type: 'buy-now', payload: { item: cartItem } })) return;
+    store.handleBuyNowDirect(cartItem);
     router.push('/checkout');
   };
 

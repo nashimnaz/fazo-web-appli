@@ -139,14 +139,18 @@ const PricingTab: React.FC<PricingTabProps> = ({ isEdit, pricing, onSave }) => {
         <h3 className="text-xs font-black uppercase tracking-widest text-[#005B63] mb-3 flex items-center gap-2">
           <TrendingDown className="w-4 h-4" /> Live Price Preview
         </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
           <div className="bg-white rounded-xl p-3 border border-slate-100 shadow-sm">
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">MRP</p>
             <p className="text-lg font-black text-slate-700">{mrpNum > 0 ? fmt(mrpNum) : '—'}</p>
           </div>
           <div className="bg-white rounded-xl p-3 border border-slate-100 shadow-sm">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">Effective Price</p>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">Effective Retail</p>
             <p className="text-lg font-black text-[#005B63]">{effectivePrice > 0 ? fmt(effectivePrice) : '—'}</p>
+          </div>
+          <div className="bg-white rounded-xl p-3 border border-slate-100 shadow-sm">
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">Default Dealer</p>
+            <p className="text-lg font-black text-indigo-700">{dealerNum > 0 ? fmt(dealerNum) : '—'}</p>
           </div>
           <div className="bg-white rounded-xl p-3 border border-slate-100 shadow-sm">
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">Discount</p>

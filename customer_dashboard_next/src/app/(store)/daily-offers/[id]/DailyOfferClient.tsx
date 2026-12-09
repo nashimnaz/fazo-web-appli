@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ChevronRight, ShoppingBag, RefreshCw } from 'lucide-react';
 import type { DailyOffer } from '@/admin/types/admin';
 import { api } from '@/lib/api';
+import { useAuth } from '@/hooks/useAuth';
 import DailyOfferCard from '@/components/store/daily-offers/DailyOfferCard';
 
 interface DailyOfferClientProps {
@@ -13,24 +14,29 @@ interface DailyOfferClientProps {
 }
 
 export default function DailyOfferClient({ initialOffer, offerId }: DailyOfferClientProps) {
+  const { user, isAuthenticated } = useAuth();
   const [offer, setOffer] = useState<DailyOffer | null>(initialOffer || null);
   const [loading, setLoading] = useState<boolean>(!initialOffer);
 
   useEffect(() => {
-    if (!initialOffer) {
-      api
-        .get(`homepage/daily-offers/${offerId}/`)
-        .then((res) => {
-          if (res.data?.data) {
-            setOffer(res.data.data);
-          } else if (res.data && res.data.id) {
-            setOffer(res.data);
-          }
-        })
-        .catch(() => {})
-        .finally(() => setLoading(false));
-    }
-  }, [initialOffer, offerId]);
+    let active = true;
+    if (!initialOffer) setLoading(true);
+    api
+      .get(`homepage/daily-offers/${offerId}/`)
+      .then((res) => {
+        if (!active) return;
+        if (res.data?.data) {
+          setOffer(res.data.data);
+        } else if (res.data && res.data.id) {
+          setOffer(res.data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [initialOffer, offerId, isAuthenticated, user?.id, user?.dealer_status]);
 
   if (loading) {
     return (

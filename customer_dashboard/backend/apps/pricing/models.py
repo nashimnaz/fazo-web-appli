@@ -18,6 +18,8 @@ Future hooks:
 
 from decimal import Decimal
 
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
@@ -167,7 +169,79 @@ class ProductPricing(AuditedModel):
         saved = self.mrp - self.effective_price
         return saved if saved > Decimal("0.00") else None
 
+    def clean(self):
+        if self.dealer_price is not None and self.selling_price is not None:
+            if self.dealer_price < Decimal("0.00"):
+                raise ValidationError({"dealer_price": "Dealer price cannot be negative."})
+            if self.selling_price > Decimal("0.00") and self.dealer_price > self.selling_price:
+                raise ValidationError({"dealer_price": "Dealer price cannot exceed selling price."})
+
     # ── String ────────────────────────────────────────────────────────────────
 
     def __str__(self):
         return f"{self.product.name} — ₹{self.effective_price}"
+
+
+class DealerProductPrice(AuditedModel):
+    """
+    Dealer-specific × Product-specific wholesale price override.
+
+    Enables admins to configure custom prices for individual approved dealers
+    (e.g. Dealer A = ₹850, Dealer B = ₹780) without leaking across accounts.
+    """
+
+    class Meta:
+        verbose_name = "Dealer Product Price"
+        verbose_name_plural = "Dealer Product Prices"
+        ordering = ["-updated_at"]
+        unique_together = [("dealer", "product")]
+        indexes = [
+            models.Index(fields=["dealer", "product", "is_active"]),
+        ]
+
+    dealer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="dealer_product_prices",
+        verbose_name="Dealer Account",
+    )
+
+    product = models.ForeignKey(
+        "products.Product",
+        on_delete=models.CASCADE,
+        related_name="dealer_prices",
+        verbose_name="Product",
+    )
+
+    dealer_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+        verbose_name="Dealer-Specific Price (GST Inclusive)",
+        help_text="Custom GST-inclusive wholesale price for this specific dealer. Must be ≥ 0 and ≤ Selling Price.",
+    )
+
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Is Active",
+    )
+
+    notes = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name="Internal Notes",
+    )
+
+    def clean(self):
+        if self.dealer and getattr(self.dealer, "role", None) != "dealer":
+            raise ValidationError({"dealer": "Selected user must be a dealer account."})
+        if self.dealer_price is not None and self.dealer_price < Decimal("0.00"):
+            raise ValidationError({"dealer_price": "Dealer price cannot be negative."})
+        pricing = getattr(self.product, "pricing", None) if self.product_id else None
+        if pricing and pricing.selling_price > Decimal("0.00") and self.dealer_price > pricing.selling_price:
+            raise ValidationError({"dealer_price": "Dealer price cannot exceed product selling price."})
+
+    def __str__(self):
+        return f"DealerPrice({self.dealer.email} · {self.product.sku}: ₹{self.dealer_price})"

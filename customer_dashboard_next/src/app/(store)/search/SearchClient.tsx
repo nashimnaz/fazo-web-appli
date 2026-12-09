@@ -30,6 +30,7 @@ import {
 import { useStore } from '@/contexts/StoreContext';
 import { useWishlist } from '@/contexts/WishlistContext';
 import { useGuestGuard } from '@/hooks/useGuestGuard';
+import { useAuth } from '@/hooks/useAuth';
 import { api, getAbsoluteImageUrl } from '@/lib/api';
 import { trackSearchClick } from '@/lib/search-tracking';
 
@@ -57,6 +58,7 @@ export default function SearchClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const store = useStore();
+  const { isAuthenticated, user } = useAuth();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const { guardAction } = useGuestGuard(store.openLoginModal, store.showToast);
 
@@ -162,7 +164,7 @@ export default function SearchClient({
       .finally(() => {
         setIsLoading(false);
       });
-  }, [q, selectedBrand, selectedCategory, minPrice, maxPrice, inStockOnly, ordering, page]);
+  }, [q, selectedBrand, selectedCategory, minPrice, maxPrice, inStockOnly, ordering, page, isAuthenticated, user?.id, user?.dealer_status]);
 
   // Helper to update URL query params cleanly
   const updateUrl = (updates: Record<string, string | null>) => {

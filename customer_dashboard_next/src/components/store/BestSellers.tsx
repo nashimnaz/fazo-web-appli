@@ -7,6 +7,7 @@ import { Swiper, SwiperSlide } from 'swiper/react';
 import { Navigation, Autoplay } from 'swiper/modules';
 import { ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import { api, getAbsoluteImageUrl } from '../../lib/api';
+import { useAuth } from '../../hooks/useAuth';
 
 import 'swiper/css';
 
@@ -72,13 +73,14 @@ const BestSellers: React.FC<BestSellersProps> = ({
   onProductClick,
   initialProducts
 }) => {
+  const { isAuthenticated, user } = useAuth();
   const [products, setProducts] = useState<ProductItem[]>(initialProducts || []);
   const [resolvedBackend, setResolvedBackend] = useState<boolean>(
     Boolean(initialProducts && initialProducts.length > 0)
   );
 
   useEffect(() => {
-    if (initialProducts && initialProducts.length > 0) {
+    if (initialProducts && initialProducts.length > 0 && !isAuthenticated) {
       setProducts(initialProducts);
       setResolvedBackend(true);
       return;
@@ -137,7 +139,7 @@ const BestSellers: React.FC<BestSellersProps> = ({
         }
       })
       .catch(() => setResolvedBackend(true));
-  }, [initialProducts]);
+  }, [initialProducts, isAuthenticated, user?.id, user?.dealer_status]);
 
   const displayProducts = products.length > 0 ? products : (resolvedBackend ? STATIC_BEST_SELLERS : []);
 

@@ -8,6 +8,7 @@ import { ArrowRight, Star, ShoppingCart, Heart, ChevronLeft, ChevronRight, Packa
 import { useGuestGuard } from '../../hooks/useGuestGuard';
 import { useWishlist } from '../../contexts/WishlistContext';
 import { api, getAbsoluteImageUrl } from '../../lib/api';
+import { useAuth } from '../../hooks/useAuth';
 
 import 'swiper/css';
 import 'swiper/css/pagination';
@@ -53,12 +54,13 @@ const Recommended: React.FC<RecommendedProps> = ({
   showToast,
   initialProducts
 }) => {
+  const { isAuthenticated, user } = useAuth();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const [recProducts, setRecProducts] = useState<RecProduct[]>(initialProducts || []);
   const { guardAction } = useGuestGuard(onOpenLoginModal, showToast);
 
   useEffect(() => {
-    if (initialProducts && initialProducts.length > 0) return;
+    if (initialProducts && initialProducts.length > 0 && !isAuthenticated) return;
     const mapRecProduct = (item: any): RecProduct => {
       const price = item.pricing ? parseFloat(item.pricing.effective_price || item.pricing.selling_price || '0') : (item.price ? parseFloat(item.price) : 0);
       const mrp = item.pricing ? parseFloat(item.pricing.mrp || '0') : (item.originalPrice || item.original_price ? parseFloat(item.originalPrice || item.original_price) : undefined);
@@ -96,7 +98,7 @@ const Recommended: React.FC<RecommendedProps> = ({
       .catch(() => {
         setRecProducts([]);
       });
-  }, [initialProducts]);
+  }, [initialProducts, isAuthenticated, user?.id, user?.dealer_status]);
 
   const toggleFavorite = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();

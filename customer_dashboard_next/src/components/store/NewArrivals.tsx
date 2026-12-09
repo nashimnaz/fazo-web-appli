@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { api } from '@/lib/api';
+import { useAuth } from '@/hooks/useAuth';
 import { ShowcaseProductItem } from '@/components/store/ShowcaseProductCard';
 import { ShowcaseProductCarousel } from '@/components/store/ShowcaseProductCarousel';
 
@@ -92,6 +93,7 @@ export default function NewArrivals({
   settings: initialSettings = {},
   backendLoaded = false,
 }: NewArrivalsProps) {
+  const { isAuthenticated, user } = useAuth();
   const [productsState, setProductsState] = useState<NewArrivalProductData[]>(initialProducts);
   const [settings, setSettings] = useState<NewArrivalSectionSettings>(initialSettings);
   const [hasBackendResponse, setHasBackendResponse] = useState<boolean>(backendLoaded);
@@ -121,7 +123,7 @@ export default function NewArrivals({
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAuthenticated, user?.id, user?.dealer_status]);
 
   // If section is explicitly toggled inactive from backend, do not render on storefront
   if (settings.is_active === false) {

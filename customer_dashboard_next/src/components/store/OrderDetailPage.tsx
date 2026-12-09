@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { ordersService } from '../../lib/services/ordersService';
 import type { OrderDetail } from '../../lib/services/ordersService';
-import { api } from '../../lib/api';
+import { api, getAbsoluteImageUrl } from '../../lib/api';
 import { ReviewModal } from './ReviewModal';
 import OrderTrackingTimeline from './OrderTrackingTimeline';
 import { returnsService } from '@/services/returnsService';
@@ -341,7 +341,7 @@ const OrderDetailPage: React.FC<OrderDetailPageProps> = ({
                   <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                     {item.image_url ? (
                       <img
-                        src={`http://localhost:8000${item.image_url}`}
+                        src={getAbsoluteImageUrl(item.image_url)}
                         alt={item.product_name}
                         className="w-10 h-10 sm:w-11 sm:h-11 object-contain bg-slate-50 border border-slate-100 p-1 rounded-lg sm:rounded-xl shrink-0"
                       />

@@ -124,6 +124,16 @@ class ComboDealWriteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Offer price cannot be negative.")
         return value
 
+    def validate(self, attrs):
+        combo_price = attrs.get("combo_price", getattr(self.instance, "combo_price", None))
+        dealer_price = attrs.get("dealer_price", getattr(self.instance, "dealer_price", None))
+        offer_price = attrs.get("offer_price", getattr(self.instance, "offer_price", None))
+        if dealer_price is not None and combo_price is not None and combo_price > 0 and dealer_price > combo_price:
+            raise serializers.ValidationError({"dealer_price": "Dealer price cannot exceed combo price."})
+        if offer_price is not None and combo_price is not None and combo_price > 0 and offer_price > combo_price:
+            raise serializers.ValidationError({"offer_price": "Offer price cannot exceed combo price."})
+        return attrs
+
     def create(self, validated_data):
         products_data = validated_data.pop("products", [])
         combo_deal = ComboDeal.objects.create(**validated_data)

@@ -47,7 +47,7 @@ const ComboListingPage: React.FC<ComboListingPageProps> = ({
   const store = useStore();
   const { isInWishlist, toggleWishlist: dbToggleWishlist } = useWishlist();
   const { user, isAuthenticated } = useAuth();
-  const isDealer = user?.role === 'dealer';
+  const isDealer = user?.role === 'dealer' && user?.dealer_status === 'approved';
 
   const [combos, setCombos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -112,7 +112,7 @@ const ComboListingPage: React.FC<ComboListingPageProps> = ({
       .finally(() => {
         setLoading(false);
       });
-  }, []);
+  }, [isAuthenticated, user?.id, user?.dealer_status]);
 
   const isWishlisted = (id: string) => {
     return isInWishlist(id) || wishlistItems.some(item => item.id === id);
@@ -198,7 +198,9 @@ const ComboListingPage: React.FC<ComboListingPageProps> = ({
         return [...prev, item];
       });
     }
-    showToast('Added to Cart');
+    if (user?.can_purchase !== false) {
+      showToast('Added to Cart');
+    }
   };
 
   const handleBuyNow = (combo: any, e: React.MouseEvent) => {

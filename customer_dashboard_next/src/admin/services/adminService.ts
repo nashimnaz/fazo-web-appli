@@ -696,6 +696,49 @@ export const adminDealersService = {
   },
 };
 
+export const dealerPricingService = {
+  async getAll(params?: {
+    dealer?: string;
+    product?: string;
+    is_active?: boolean;
+    search?: string;
+    page?: number;
+    page_size?: number;
+  }): Promise<ServiceResponse<import('../types/admin').DealerProductPriceItem[]>> {
+    const res = await api.get('pricing/dealer-prices/', { params: { page_size: 200, ...params } });
+    return res.data;
+  },
+  async create(payload: {
+    dealer: string;
+    product: string;
+    dealer_price: string | number;
+    is_active?: boolean;
+    notes?: string;
+  }): Promise<ServiceResponse<import('../types/admin').DealerProductPriceItem>> {
+    const res = await api.post('pricing/dealer-prices/', payload);
+    return res.data;
+  },
+  async update(
+    id: string,
+    payload: Partial<{
+      dealer_price: string | number;
+      is_active: boolean;
+      notes: string;
+    }>
+  ): Promise<ServiceResponse<import('../types/admin').DealerProductPriceItem>> {
+    const res = await api.patch(`pricing/dealer-prices/${id}/`, payload);
+    return res.data;
+  },
+  async toggleActive(id: string): Promise<ServiceResponse<import('../types/admin').DealerProductPriceItem>> {
+    const res = await api.patch(`pricing/dealer-prices/${id}/toggle-active/`);
+    return res.data;
+  },
+  async remove(id: string): Promise<ServiceResponse<void>> {
+    const res = await api.delete(`pricing/dealer-prices/${id}/`);
+    return res.data;
+  },
+};
+
 export const homepageService = {
   async getPromoBanner(): Promise<ServiceResponse<import('../types/admin').HomepagePromoBanner>> {
     const res = await api.get('homepage/promo-banner/');

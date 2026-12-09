@@ -389,6 +389,11 @@ const ComboDealsPage: React.FC = () => {
       setActiveStep(3);
       return;
     }
+    if (form.dealer_price && (Number(form.dealer_price) < 0 || Number(form.dealer_price) > parseFloat(form.combo_price))) {
+      toast.error('Validation Error', 'Dealer price must be between ₹0 and the Combo Price.');
+      setActiveStep(3);
+      return;
+    }
 
     setSaving(true);
     try {

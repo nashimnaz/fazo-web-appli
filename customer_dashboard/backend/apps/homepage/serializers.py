@@ -672,13 +672,14 @@ class LimitedTimeOfferReadSerializer(serializers.ModelSerializer):
 
     def get_discounted_price(self, obj):
         """
-        AUTHORITATIVE: Return ProductPricing.effective_price when a product is linked.
-        This is the exact price the customer will be charged at checkout.
-        Falls back to local field for orphan offers (display-only, not transactional).
+        AUTHORITATIVE: Return dealer-resolved or ProductPricing.effective_price when a product is linked.
         """
         pricing = _get_linked_pricing(obj)
         if pricing:
-            return float(pricing.effective_price)
+            from apps.pricing.services import resolve_product_unit_price
+            request = self.context.get("request")
+            user = getattr(request, "user", None) if request else None
+            return float(resolve_product_unit_price(obj.product, user=user, request=request, include_brand_deal=False))
         return float(obj.discounted_price or 0)
 
     def get_stock_quantity(self, obj):
@@ -1066,10 +1067,20 @@ class DailyOfferProductReadSerializer(serializers.ModelSerializer):
         return None
 
     def get_effective_deal_price(self, obj):
+        from apps.pricing.services import is_approved_dealer_user, resolve_dealer_price, resolve_product_unit_price
+        request = self.context.get("request")
+        user = getattr(request, "user", None) if request else None
+        pricing = getattr(obj.product, "pricing", None)
+        if pricing and is_approved_dealer_user(user):
+            dealer_price, is_custom = resolve_dealer_price(pricing, user=user, request=request)
+            if is_custom and dealer_price is not None:
+                return float(dealer_price)
+            if dealer_price is not None and (obj.deal_price is None or dealer_price < obj.deal_price):
+                return float(dealer_price)
         if obj.deal_price is not None:
             return float(obj.deal_price)
-        if hasattr(obj.product, 'pricing') and obj.product.pricing:
-            return float(obj.product.pricing.effective_price or obj.product.pricing.selling_price or 0)
+        if pricing:
+            return float(resolve_product_unit_price(obj.product, user=user, request=request, include_brand_deal=False))
         return 0
 
     def get_discount_percentage(self, obj):
@@ -1454,6 +1465,9 @@ class BrandDealReadSerializer(serializers.ModelSerializer):
             return BrandDealProductReadSerializer(explicit_deals, many=True, context=self.context).data
         if obj.is_all_brand_products and obj.brand:
             from apps.products.models import Product
+            from apps.pricing.services import resolve_product_unit_price
+            request = self.context.get("request")
+            user = getattr(request, "user", None) if request else None
             products = (
                 Product.objects.filter(brand=obj.brand, status="active", is_deleted=False)
                 .select_related("pricing", "category")
@@ -1463,7 +1477,7 @@ class BrandDealReadSerializer(serializers.ModelSerializer):
             for p in products:
                 pricing = getattr(p, "pricing", None)
                 mrp = float(pricing.mrp) if pricing and pricing.mrp else 0.0
-                effective = float(pricing.effective_price) if pricing and pricing.effective_price else mrp
+                effective = float(resolve_product_unit_price(p, user=user, request=request, include_brand_deal=False)) if pricing else mrp
                 disc = round(((mrp - effective) / mrp) * 100) if mrp > effective > 0 else 0
                 items.append({
                     "id": str(p.id),
@@ -1934,7 +1948,7 @@ def serialize_trending_entry(entry, request=None, include_admin_meta: bool = Fal
         "category_name": product.category.name if product.category else "",
         "category_slug": product.category.slug if product.category else "",
         "short_description": product.short_description or "",
-        "pricing": ProductPricingInlineSerializer(pricing_obj).data if pricing_obj else None,
+        "pricing": ProductPricingInlineSerializer(pricing_obj, context={"request": request}).data if pricing_obj else None,
         "inventory": ProductInventoryInlineSerializer(inventory_obj).data if inventory_obj else None,
         "average_rating": str(product.average_rating) if product.average_rating is not None else "0.00",
         "total_reviews": int(product.total_reviews or 0),

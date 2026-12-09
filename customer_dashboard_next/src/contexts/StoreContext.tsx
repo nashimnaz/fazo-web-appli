@@ -187,6 +187,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   useEffect(() => {
     if (isAdminRoute || authLoading) return;
     if (isAuthenticated) {
+      if (localCart.length > 0) return;
       const loadCart = async () => {
         setCartLoading(true);
         try {
@@ -215,7 +216,7 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       }
       setCartItemsState(localCart);
     }
-  }, [isAuthenticated, authLoading, isAdminRoute, localCart]);
+  }, [isAuthenticated, authLoading, isAdminRoute, localCart, user?.id, user?.dealer_status]);
 
   // Login sync: guest cart to backend cart
   useEffect(() => {
@@ -375,6 +376,10 @@ export const StoreProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   }, [isAuthenticated, authLoading, isAdminRoute]);
 
   const addItemToCart = (item: CartItem) => {
+    if (user?.can_purchase === false) {
+      showToast('Purchasing is disabled until your dealer application is approved.');
+      return;
+    }
     setCartItems((prev) => {
       const existing = prev.find((c) => c.id === item.id);
       if (existing) {

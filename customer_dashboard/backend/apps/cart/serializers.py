@@ -49,19 +49,10 @@ class CartItemSerializer(serializers.ModelSerializer):
         return get_product_stock_info(obj.product)
 
     def get_price(self, obj):
-        user = self.context['request'].user
-        pricing = getattr(obj.product, 'pricing', None)
-        if not pricing:
-            return 0.0
-        from apps.homepage.models import get_active_brand_deal_price
-        deal_price = get_active_brand_deal_price(obj.product)
-        if deal_price is not None:
-            return float(deal_price)
-        # Check B2B dealer pricing
-        if user.is_authenticated and user.role == 'dealer' and user.dealer_status == 'approved':
-            if pricing.dealer_price is not None:
-                return float(pricing.dealer_price)
-        return float(pricing.effective_price)
+        from apps.pricing.services import resolve_product_unit_price
+        request = self.context.get("request")
+        user = getattr(request, "user", None) if request else None
+        return float(resolve_product_unit_price(obj.product, user=user, request=request))
 
     def get_original_price(self, obj):
         pricing = getattr(obj.product, 'pricing', None)
@@ -233,21 +224,15 @@ class CartSerializer(serializers.ModelSerializer):
         return self._get_saved_items(obj).count()
 
     def _calculate_tax_summary(self, obj):
-        from apps.common.tax_engine import calculate_order_tax_summary, get_warehouse_state
-        from apps.homepage.models import get_active_brand_deal_price
-        user = self.context['request'].user
+        from apps.common.tax_engine import calculate_order_tax_summary
+        from apps.pricing.services import resolve_product_unit_price
+        request = self.context.get("request")
+        user = getattr(request, "user", None) if request else None
         line_items = []
         for item in self._get_active_items(obj):
             pricing = getattr(item.product, 'pricing', None)
             if pricing:
-                deal_price = get_active_brand_deal_price(item.product)
-                if deal_price is not None:
-                    price = deal_price
-                elif user.is_authenticated and user.role == 'dealer' and user.dealer_status == 'approved' and pricing.dealer_price is not None:
-                    price = pricing.dealer_price
-                else:
-                    price = pricing.effective_price
-
+                price = resolve_product_unit_price(item.product, user=user, request=request)
                 line_items.append({
                     "inclusive_price": price,
                     "gst_rate": pricing.gst_percentage,

@@ -19,6 +19,7 @@ import {
 import { useGuestGuard } from '../../hooks/useGuestGuard';
 import { useWishlist } from '@/contexts/WishlistContext';
 import { useStore } from '@/contexts/StoreContext';
+import { useAuth } from '@/hooks/useAuth';
 import { api, getAbsoluteImageUrl } from '../../lib/api';
 import ListingToolbar, { defaultProductSortOptions } from './listing/ListingToolbar';
 import ActiveFilterChips, { ActiveChipItem } from './listing/ActiveFilterChips';
@@ -61,6 +62,7 @@ export default function ProductListingPage({
   const router = useRouter();
   const searchParams = useSearchParams();
   const store = useStore();
+  const { isAuthenticated, user } = useAuth();
   const openLoginModalHandler = onOpenLoginModal || store.openLoginModal;
   const showToastHandler = showToast || store.showToast;
   const { guardAction } = useGuestGuard(openLoginModalHandler, showToastHandler);
@@ -151,7 +153,7 @@ export default function ProductListingPage({
       .finally(() => {
         setIsLoading(false);
       });
-  }, [urlCategory, urlBrand, urlMinPrice, urlMaxPrice, urlMinRating, urlInStock, urlOrdering, urlPage]);
+  }, [urlCategory, urlBrand, urlMinPrice, urlMaxPrice, urlMinRating, urlInStock, urlOrdering, urlPage, isAuthenticated, user?.id, user?.dealer_status]);
 
   // URL State Updater Helper
   const updateUrl = (updates: Record<string, string | null>) => {

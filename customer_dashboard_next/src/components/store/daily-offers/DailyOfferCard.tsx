@@ -7,6 +7,7 @@ import { ShoppingCart, Heart, ShoppingBag } from 'lucide-react';
 import type { DailyOfferProduct } from '@/admin/types/admin';
 import { useStore } from '@/contexts/StoreContext';
 import { useAuth } from '@/hooks/useAuth';
+import { useGuestGuard } from '@/hooks/useGuestGuard';
 
 interface DailyOfferCardProps {
   item: DailyOfferProduct;
@@ -22,7 +23,8 @@ export const DailyOfferCard: React.FC<DailyOfferCardProps> = ({
   className = '',
 }) => {
   const store = useStore();
-  const { isAuthenticated } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const { guardAction } = useGuestGuard(store.openLoginModal, store.showToast);
   const [isAdded, setIsAdded] = useState(false);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [imgError, setImgError] = useState(false);
@@ -51,7 +53,7 @@ export const DailyOfferCard: React.FC<DailyOfferCardProps> = ({
     if (onAddToCart) {
       onAddToCart(item);
     } else if (store?.addItemToCart) {
-      store.addItemToCart({
+      const cartItem = {
         id: item.product_id || item.product || item.id,
         name: item.product_name,
         price: dealPrice,
@@ -60,8 +62,12 @@ export const DailyOfferCard: React.FC<DailyOfferCardProps> = ({
         image: imageUrl || '',
         qty: 1,
         slug: item.product_slug,
-      });
-      store.showToast(`Added ${item.product_name} to cart!`);
+      };
+      if (!guardAction({ type: 'add-to-cart', payload: { item: cartItem } })) return;
+      store.addItemToCart(cartItem);
+      if (user?.can_purchase !== false) {
+        store.showToast(`Added ${item.product_name} to cart!`);
+      }
     }
 
     setIsAdded(true);
@@ -84,6 +90,7 @@ export const DailyOfferCard: React.FC<DailyOfferCardProps> = ({
       sku: item.product_sku,
     };
 
+    if (!guardAction({ type: 'buy-now', payload: { item: cartItem } })) return;
     if (store?.handleBuyNowDirect) {
       store.handleBuyNowDirect(cartItem);
     }

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { DailyOffer } from '@/admin/types/admin';
 import { api, getAbsoluteImageUrl } from '@/lib/api';
+import { useAuth } from '@/hooks/useAuth';
 import DailyOfferCountdown from './DailyOfferCountdown';
 import DailyOfferCta from './DailyOfferCta';
 import { getFontFamilyCss } from '@/lib/bannerFonts';
@@ -28,6 +29,7 @@ export const DailyOffersSection: React.FC<DailyOffersSectionProps> = ({
   previewDevice,
 }) => {
   const router = useRouter();
+  const { isAuthenticated, user } = useAuth();
   const [offers, setOffers] = useState<DailyOffer[]>(() => initialOffers || []);
   const [activeIndex, setActiveIndex] = useState(0);
   const [activeItemIndex, setActiveItemIndex] = useState(0);
@@ -54,13 +56,13 @@ export const DailyOffersSection: React.FC<DailyOffersSectionProps> = ({
       return;
     }
 
-    if (initialOffers && initialOffers.length > 0) {
+    if (initialOffers && initialOffers.length > 0 && !isAuthenticated) {
       setOffers(initialOffers);
       return;
     }
 
     loadOffers();
-  }, [initialOffers, previewOffer]);
+  }, [initialOffers, previewOffer, isAuthenticated, user?.id, user?.dealer_status]);
 
   useEffect(() => {
     const handleUpdated = () => {
