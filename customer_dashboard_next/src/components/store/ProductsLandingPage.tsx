@@ -334,22 +334,6 @@ const ProductsLandingPage: React.FC<ProductsLandingPageProps> = ({
           className="flex-grow bg-white overflow-y-auto no-scrollbar p-3.5 pb-20 text-left overscroll-contain"
           style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
         >
-          {/* Promo banner matching Myntra/Flipkart design */}
-          <div className="relative w-full h-[84px] rounded-xl overflow-hidden mb-4 bg-gradient-to-r from-[#004d54] to-[#006670] p-3 flex items-center justify-between text-white shadow-[0_4px_12px_rgba(0,77,84,0.06)]">
-            <div className="text-left max-w-[65%] z-10">
-              <span className="text-[8px] font-black uppercase tracking-widest text-[#F58734]">FAAZO Special</span>
-              <h4 className="text-[11px] font-black leading-tight mt-0.5">{activeMobileCat?.label}</h4>
-              <p className="text-[9px] text-teal-100/80 font-sans mt-0.5 leading-none">CLINICAL EXCELLENCE</p>
-            </div>
-            <div className="w-[35%] h-full relative flex items-center justify-center">
-              <img
-                src={getItemImage(activeMobileCat?.label || '')}
-                alt={activeMobileCat?.label}
-                className="max-w-[120%] max-h-[120%] object-contain absolute -right-2 bottom-0 z-0 select-none mix-blend-multiply brightness-[1.05]"
-              />
-            </div>
-          </div>
-
           <div className="mb-3.5 pb-2 border-b border-slate-100 flex items-center justify-between">
             <h3 className="text-[13px] font-black text-slate-800 tracking-tight font-display">{activeMobileCat?.label}</h3>
             <span className="bg-[#e6f3f5] text-[#006670] text-[9px] font-extrabold px-2 py-0.5 rounded-full">
