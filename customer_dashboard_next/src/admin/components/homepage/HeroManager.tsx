@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, GripVertical, Eye, EyeOff, X, Save, Monitor, Image as ImageIcon, Megaphone, Sparkles, ExternalLink, Check, Palette, RotateCcw, Move } from 'lucide-react';
 import { homepageService } from '../../services/adminService';
 import { useAdmin } from '../../contexts/AdminContext';
-import type { HeroSlide, HomepagePromoBanner } from '../../types/admin';
+import type { BannerDisplayMode, BannerTargetPlatform, HeroSlide, HomepagePromoBanner } from '../../types/admin';
 import { getAbsoluteImageUrl } from '@/lib/api';
 import LoadingOverlay from '../LoadingOverlay';
 import ConfirmDialog from '../ConfirmDialog';
@@ -10,6 +10,12 @@ import EmptyState from '../EmptyState';
 import ImageUploader, { optimizeImageForUpload } from '../ImageUploader';
 import { UniversalBannerEditorModal } from '../banner-editor/UniversalBannerEditorModal';
 import type { UniversalBannerLayout } from '../banner-editor/types';
+import {
+  formatDateTimeLocal,
+  inspectImageUrlDimensions,
+  validateMobileBannerFile,
+  type ImageDimensionInfo,
+} from '../../utils/bannerImageValidation';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HeroManager – CRUD for homepage promo banner & hero slides
@@ -36,10 +42,17 @@ const getValidPickerHex = (val: string | undefined, fallback: string) => {
 };
 
 const BLANK_FORM = {
+  title: '',
   heading: '',
   subheading: '',
   cta_text: 'Explore Products',
   cta_link: '#products',
+  display_mode: 'carousel' as BannerDisplayMode,
+  standalone_placement: 'hero' as NonNullable<HeroSlide['standalone_placement']>,
+  target_platform: 'both' as BannerTargetPlatform,
+  start_date: '',
+  end_date: '',
+  sort_order: 0,
   is_active: true,
   desktop_image: null as File | string | null,
   mobile_image: null as File | string | null,
@@ -56,6 +69,8 @@ const HeroManager: React.FC = () => {
   const [form, setForm] = useState({ ...BLANK_FORM });
   const [desktopImageCleared, setDesktopImageCleared] = useState(false);
   const [mobileImageCleared, setMobileImageCleared] = useState(false);
+  const [mobileDims, setMobileDims] = useState<ImageDimensionInfo | null>(null);
+  const [mobileValidationError, setMobileValidationError] = useState<string | null>(null);
 
   // Promo Banner state
   const [promoForm, setPromoForm] = useState({
@@ -205,36 +220,83 @@ const HeroManager: React.FC = () => {
 
   const openCreate = () => {
     setEditSlide(null);
-    setForm({ ...BLANK_FORM });
+    setForm({ ...BLANK_FORM, sort_order: slides.length });
     setDesktopImageCleared(false);
     setMobileImageCleared(false);
+    setMobileDims(null);
+    setMobileValidationError(null);
     setShowForm(true);
   };
 
   const openEdit = (slide: HeroSlide) => {
     setEditSlide(slide);
     setForm({
+      title: slide.title || '',
       heading: slide.heading,
       subheading: slide.subheading,
       cta_text: slide.cta_text,
       cta_link: slide.cta_link,
+      display_mode: slide.display_mode || 'carousel',
+      standalone_placement: slide.standalone_placement || 'hero',
+      target_platform: slide.target_platform || 'both',
+      start_date: formatDateTimeLocal(slide.start_date),
+      end_date: formatDateTimeLocal(slide.end_date),
+      sort_order: slide.sort_order ?? 0,
       is_active: slide.is_active,
       desktop_image: slide.desktop_image_url || null,
       mobile_image: slide.mobile_image_url || null,
     });
     setDesktopImageCleared(false);
     setMobileImageCleared(false);
+    setMobileDims(null);
+    setMobileValidationError(null);
+    if (slide.mobile_image_url) {
+      inspectImageUrlDimensions(getAbsoluteImageUrl(slide.mobile_image_url)).then((dims) => setMobileDims(dims));
+    }
     setShowForm(true);
   };
 
+  const handleMobileSlideUpload = async (file: File) => {
+    const check = await validateMobileBannerFile(file);
+    setMobileDims(check.dimensions || null);
+    if (!check.valid) {
+      setMobileValidationError(check.error || 'Invalid mobile banner image.');
+      showToast({
+        variant: 'error',
+        title: 'Invalid mobile banner ratio',
+        message: check.error || 'Mobile banner must follow a 2.27:1 aspect ratio (2048 × 902 px).',
+      });
+      return;
+    }
+    setMobileValidationError(null);
+    setForm((f) => ({ ...f, mobile_image: file }));
+    setMobileImageCleared(false);
+  };
+
   const handleSave = async () => {
+    if (mobileValidationError) {
+      showToast({ variant: 'error', title: 'Invalid mobile banner image', message: mobileValidationError });
+      return;
+    }
+    if (form.start_date && form.end_date && new Date(form.end_date) < new Date(form.start_date)) {
+      showToast({ variant: 'error', title: 'Invalid schedule', message: 'End date must be on or after start date.' });
+      return;
+    }
+
     setSaving(true);
     try {
       const fd = new FormData();
+      fd.append('title', form.title.trim());
       fd.append('heading', form.heading);
       fd.append('subheading', form.subheading);
       fd.append('cta_text', form.cta_text);
       fd.append('cta_link', form.cta_link);
+      fd.append('display_mode', form.display_mode);
+      fd.append('standalone_placement', form.standalone_placement);
+      fd.append('target_platform', form.target_platform);
+      fd.append('start_date', form.start_date ? new Date(form.start_date).toISOString() : '');
+      fd.append('end_date', form.end_date ? new Date(form.end_date).toISOString() : '');
+      fd.append('sort_order', String(form.sort_order));
       fd.append('is_active', String(form.is_active));
       if (form.desktop_image instanceof File) {
         const safeDesk = await optimizeImageForUpload(form.desktop_image);
@@ -719,7 +781,36 @@ const HeroManager: React.FC = () => {
 
                 {/* Content */}
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-slate-800 text-sm truncate">{slide.heading || '(no heading)'}</p>
+                  <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        slide.display_mode === 'standalone'
+                          ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                          : 'bg-sky-50 text-sky-700 border-sky-200'
+                      }`}
+                    >
+                      {slide.display_mode === 'standalone' ? 'Standalone' : 'Carousel'}
+                    </span>
+                    {slide.display_mode === 'standalone' && (
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-200/70 text-slate-700">
+                        {slide.standalone_placement === 'below_most_searched'
+                          ? 'Below Most Searched'
+                          : slide.standalone_placement === 'promotional'
+                          ? 'Promotional Section'
+                          : 'Homepage Hero'}
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-200/60 text-slate-600 uppercase">
+                      {slide.target_platform === 'website'
+                        ? 'Web Only'
+                        : slide.target_platform === 'app'
+                        ? 'App Only'
+                        : 'Web & App'}
+                    </span>
+                  </div>
+                  <p className="font-semibold text-slate-800 text-sm truncate">
+                    {slide.title || slide.heading || '(no heading)'}
+                  </p>
                   <p className="text-xs text-slate-500 truncate">{slide.subheading}</p>
                   <p className="text-xs text-[#006670] mt-0.5">{slide.cta_text} → {slide.cta_link}</p>
                 </div>
@@ -764,11 +855,11 @@ const HeroManager: React.FC = () => {
       {/* Slide Form Panel */}
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/40 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             {/* Header */}
             <div className="flex items-center justify-between p-5 border-b border-slate-200">
               <h3 className="text-base font-bold text-slate-800">
-                {editSlide ? 'Edit Slide' : 'Add Hero Slide'}
+                {editSlide ? 'Edit Banner Slide' : 'Add Banner Slide'}
               </h3>
               <button onClick={() => setShowForm(false)} className="p-2 rounded-lg hover:bg-slate-100">
                 <X className="w-4 h-4" />
@@ -777,8 +868,20 @@ const HeroManager: React.FC = () => {
 
             {/* Body */}
             <div className="p-5 space-y-4">
+              {/* Internal Name */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Banner Title / Internal Name</label>
+                <input
+                  type="text"
+                  value={form.title}
+                  onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
+                  placeholder="e.g. Homepage Clinical Offer Banner"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#006670]/30 focus:border-[#006670]"
+                />
+              </div>
+
               {/* Images */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Desktop Image */}
                 <ImageUploader
                   label="Desktop Image (3.15:1)"
@@ -789,13 +892,123 @@ const HeroManager: React.FC = () => {
                 />
 
                 {/* Mobile Image */}
-                <ImageUploader
-                  label="Mobile Image (2.2:1)"
-                  aspectRatio={2.2 / 1}
-                  currentUrl={form.mobile_image instanceof File ? URL.createObjectURL(form.mobile_image) : (form.mobile_image ? getAbsoluteImageUrl(form.mobile_image) : null)}
-                  onUpload={(file) => { setForm(f => ({ ...f, mobile_image: file })); setMobileImageCleared(false); }}
-                  onRemove={() => { setForm(f => ({ ...f, mobile_image: null })); setMobileImageCleared(true); }}
-                />
+                <div className="space-y-1.5">
+                  <ImageUploader
+                    label="Mobile Image (2.27:1 · 2048 × 902 px)"
+                    aspectRatio={2048 / 902}
+                    disableCrop={true}
+                    currentUrl={form.mobile_image instanceof File ? URL.createObjectURL(form.mobile_image) : (form.mobile_image ? getAbsoluteImageUrl(form.mobile_image) : null)}
+                    onUpload={handleMobileSlideUpload}
+                    onRemove={() => {
+                      setForm(f => ({ ...f, mobile_image: null }));
+                      setMobileImageCleared(true);
+                      setMobileDims(null);
+                      setMobileValidationError(null);
+                    }}
+                  />
+                  {mobileDims && (
+                    <p className="text-[11px] font-medium text-[#006670]">
+                      Detected: {mobileDims.width} × {mobileDims.height} px (Ratio {mobileDims.ratio.toFixed(2)}:1)
+                    </p>
+                  )}
+                  {mobileValidationError && (
+                    <p className="text-[11px] font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                      {mobileValidationError}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Banner Display Mode */}
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide">Banner Display Mode</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setForm(f => ({ ...f, display_mode: 'carousel' }))}
+                    className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                      form.display_mode === 'carousel'
+                        ? 'border-[#006670] bg-teal-50/60 ring-1 ring-[#006670]'
+                        : 'border-slate-200 hover:border-slate-300 bg-white'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-slate-900">Option A — Carousel Banner</div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">Slides inside the homepage hero carousel.</p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm(f => ({ ...f, display_mode: 'standalone' }))}
+                    className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                      form.display_mode === 'standalone'
+                        ? 'border-[#006670] bg-teal-50/60 ring-1 ring-[#006670]'
+                        : 'border-slate-200 hover:border-slate-300 bg-white'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-slate-900">Option B — Standalone Banner</div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">Renders independently in a storefront placement.</p>
+                  </button>
+                </div>
+              </div>
+
+              {/* Placement, Target Platform, Order & Scheduling */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {form.display_mode === 'standalone' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">Standalone Placement</label>
+                    <select
+                      value={form.standalone_placement}
+                      onChange={e => setForm(f => ({ ...f, standalone_placement: e.target.value as any }))}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#006670]/30"
+                    >
+                      <option value="hero">Homepage Hero Area</option>
+                      <option value="promotional">Promotional Section</option>
+                      <option value="below_most_searched">Below Most Searched</option>
+                    </select>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Target Platform</label>
+                  <select
+                    value={form.target_platform}
+                    onChange={e => setForm(f => ({ ...f, target_platform: e.target.value as BannerTargetPlatform }))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#006670]/30"
+                  >
+                    <option value="both">Website &amp; Mobile App</option>
+                    <option value="website">Website Only</option>
+                    <option value="app">Mobile App Only</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Display Order</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={form.sort_order}
+                    onChange={e => setForm(f => ({ ...f, sort_order: parseInt(e.target.value, 10) || 0 }))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#006670]/30"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Start Date (Optional)</label>
+                  <input
+                    type="datetime-local"
+                    value={form.start_date}
+                    onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#006670]/30"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">End Date (Optional)</label>
+                  <input
+                    type="datetime-local"
+                    value={form.end_date}
+                    onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#006670]/30"
+                  />
+                </div>
               </div>
 
               {/* Heading */}

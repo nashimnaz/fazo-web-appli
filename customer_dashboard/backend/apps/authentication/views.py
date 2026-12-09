@@ -153,8 +153,11 @@ class RegisterView(APIView):
         tokens = JWTService.generate_tokens_for_user(user)
 
         # Send welcome + verify email
-        raw_token = TokenService.generate_email_verification_token(user)
-        EmailService.send_welcome_verify(user, raw_token)
+        try:
+            raw_token = TokenService.generate_email_verification_token(user)
+            EmailService.send_welcome_verify(user, raw_token)
+        except Exception:
+            pass
 
         logger.info(
             "[REGISTER] Customer %s registered from IP %s.",
@@ -162,7 +165,7 @@ class RegisterView(APIView):
             _get_client_ip(request),
         )
 
-        return _ok(
+        resp = _ok(
             data={
                 "access": tokens["access"],
                 "refresh": tokens["refresh"],
@@ -171,6 +174,8 @@ class RegisterView(APIView):
             message="Account created successfully. Please check your email to verify your address.",
             status_code=status.HTTP_201_CREATED,
         )
+        _set_refresh_cookie(resp, tokens["refresh"])
+        return resp
 
 
 # ──────────────────────────────────────────────────────────────
@@ -212,10 +217,13 @@ class PreRegisterView(APIView):
                 role=UserRole.CUSTOMER,
             )
             tokens = JWTService.generate_tokens_for_user(user)
-            raw_token = TokenService.generate_email_verification_token(user)
-            EmailService.send_welcome_verify(user, raw_token)
+            try:
+                raw_token = TokenService.generate_email_verification_token(user)
+                EmailService.send_welcome_verify(user, raw_token)
+            except Exception:
+                pass
             logger.info("[PRE-REGISTER] No phone — account created directly for %s.", user.email)
-            return _ok(
+            resp = _ok(
                 data={
                     "otp_required": False,
                     "access": tokens["access"],
@@ -225,6 +233,8 @@ class PreRegisterView(APIView):
                 message="Account created successfully.",
                 status_code=status.HTTP_201_CREATED,
             )
+            _set_refresh_cookie(resp, tokens["refresh"])
+            return resp
 
         # Check email uniqueness before sending OTP
         if User.objects.filter(email=data["email"]).exists():
@@ -301,12 +311,35 @@ class VerifyAndRegisterView(APIView):
         if not verified:
             return _error(msg, status_code=400)
 
-        # Retrieve pending registration data
+        # Retrieve pending registration data (shared Redis cache or mobile fallback payload)
         cache_key = f"pending_reg_{norm_phone}"
         pending = cache.get(cache_key)
         if not pending and phone != norm_phone:
             # Fallback check for unnormalized cache key if any
             pending = cache.get(f"pending_reg_{phone}")
+
+        # If cache missed (e.g. cache expiry / worker mismatch) and client sent fallback registration payload,
+        # validate it via RegisterSerializer before falling back to existing DB user lookup.
+        fallback_email = (request.data.get("email") or "").strip().lower()
+        fallback_name = (request.data.get("full_name") or "").strip()
+        fallback_password = request.data.get("password") or ""
+        if not pending and fallback_email and fallback_name and fallback_password:
+            if not User.objects.filter(phone_number=norm_phone).exists() and not User.objects.filter(email=fallback_email).exists():
+                fallback_serializer = RegisterSerializer(data={
+                    "full_name": fallback_name,
+                    "email": fallback_email,
+                    "password": fallback_password,
+                    "confirm_password": request.data.get("confirm_password") or fallback_password,
+                    "phone_number": norm_phone,
+                })
+                if fallback_serializer.is_valid():
+                    vdata = fallback_serializer.validated_data
+                    pending = {
+                        "email": vdata["email"],
+                        "full_name": vdata["full_name"],
+                        "password": vdata["password"],
+                        "phone_number": vdata.get("phone_number") or norm_phone,
+                    }
 
         if pending:
             # Final uniqueness check (race condition guard)
@@ -317,7 +350,7 @@ class VerifyAndRegisterView(APIView):
                     user.is_phone_verified = True
                     user.save(update_fields=["is_phone_verified"])
                     tokens = JWTService.generate_tokens_for_user(user)
-                    return _ok(
+                    resp = _ok(
                         data={
                             "access": tokens["access"],
                             "refresh": tokens["refresh"],
@@ -326,6 +359,8 @@ class VerifyAndRegisterView(APIView):
                         message="Phone verified successfully! Welcome to FAAZO.",
                         status_code=status.HTTP_200_OK,
                     )
+                    _set_refresh_cookie(resp, tokens["refresh"])
+                    return resp
                 return _error("An account with this email already exists.", status_code=400)
 
             if User.objects.filter(phone_number=norm_phone).exists():
@@ -359,7 +394,7 @@ class VerifyAndRegisterView(APIView):
                 pass  # Don't fail registration if email fails
 
             logger.info("[VERIFY-AND-REGISTER] Account created for %s (phone=%s).", user.email, norm_phone)
-            return _ok(
+            resp = _ok(
                 data={
                     "access": tokens["access"],
                     "refresh": tokens["refresh"],
@@ -368,6 +403,8 @@ class VerifyAndRegisterView(APIView):
                 message="Phone verified! Your account has been created successfully.",
                 status_code=status.HTTP_201_CREATED,
             )
+            _set_refresh_cookie(resp, tokens["refresh"])
+            return resp
 
         # If not in cache, check if user already exists in DB (e.g. Dealer registration or re-verification flow)
         user = User.objects.filter(phone_number=norm_phone).first()
@@ -379,7 +416,7 @@ class VerifyAndRegisterView(APIView):
             user.save(update_fields=["is_phone_verified"])
             tokens = JWTService.generate_tokens_for_user(user)
             logger.info("[VERIFY-AND-REGISTER] Phone verified for existing user %s (phone=%s).", user.email, norm_phone)
-            return _ok(
+            resp = _ok(
                 data={
                     "access": tokens["access"],
                     "refresh": tokens["refresh"],
@@ -388,6 +425,8 @@ class VerifyAndRegisterView(APIView):
                 message="Phone verified successfully! Welcome to FAAZO.",
                 status_code=status.HTTP_200_OK,
             )
+            _set_refresh_cookie(resp, tokens["refresh"])
+            return resp
 
         return _error(
             "Registration session expired. Please start registration again.",
@@ -447,14 +486,21 @@ class DealerRegisterView(APIView):
                 document=doc_file,
             )
 
+        # Clear any stale pending customer signup entry for this phone so OTP verification targets this dealer
+        if phone:
+            from django.core.cache import cache
+            cache.delete(f"pending_reg_{phone}")
+
         # Generate tokens
         tokens = JWTService.generate_tokens_for_user(user)
 
         # Verification email
-        raw_token = TokenService.generate_email_verification_token(user)
-        EmailService.send_dealer_application_received(user, data["company_name"])
-        # Also send a verification email
-        EmailService.send_welcome_verify(user, raw_token)
+        try:
+            raw_token = TokenService.generate_email_verification_token(user)
+            EmailService.send_dealer_application_received(user, data["company_name"])
+            EmailService.send_welcome_verify(user, raw_token)
+        except Exception:
+            pass
 
         logger.info(
             "[DEALER_REGISTER] Dealer %s (%s) registered from IP %s.",
@@ -463,7 +509,7 @@ class DealerRegisterView(APIView):
             _get_client_ip(request),
         )
 
-        return _ok(
+        resp = _ok(
             data={
                 "access": tokens["access"],
                 "refresh": tokens["refresh"],
@@ -476,6 +522,8 @@ class DealerRegisterView(APIView):
             ),
             status_code=status.HTTP_201_CREATED,
         )
+        _set_refresh_cookie(resp, tokens["refresh"])
+        return resp
 
 
 # ──────────────────────────────────────────────────────────────

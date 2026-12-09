@@ -188,8 +188,6 @@ def sync_order_status_from_shipment(shipment: Shipment, mapped_status: str):
     note = ""
 
     if mapped_status in [
-        ShipmentStatus.CREATED,
-        ShipmentStatus.PICKUP_SCHEDULED,
         ShipmentStatus.PICKED_UP,
         ShipmentStatus.REACHED_HUB,
         ShipmentStatus.IN_TRANSIT,

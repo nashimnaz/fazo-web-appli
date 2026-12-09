@@ -22,7 +22,12 @@ import HomepageComboDeals, { type HomepageComboSection } from '@/components/stor
 import HomepageSpecialOffers, { type HomepageSpecialOffer } from '@/components/store/HomepageSpecialOffers';
 import { CustomProductSections, type CustomSection } from '@/components/store/CustomProductSections';
 import MostSearchedProducts from '@/components/store/MostSearchedProducts';
-import WebinarEventsBanner, { BelowMostSearchedBanners, useWebinarBanners } from '@/components/store/WebinarEventsBanner';
+import WebinarEventsBanner, {
+  BelowMostSearchedBanners,
+  StandalonePromoBanners,
+  useWebinarBanners,
+  type WebinarBannerData,
+} from '@/components/store/WebinarEventsBanner';
 
 interface HomeClientProps {
   initialSlides: any[];
@@ -82,8 +87,53 @@ export default function HomeClient({
     backendLoaded: Boolean(initialWebinarBanners),
     fallbackDesktopImageUrl: fallbackWebinarImageUrl,
   });
-  const carouselBanners = webinarBanners.filter((banner) => banner.placement !== 'below');
-  const belowMostSearchedBanners = webinarBanners.filter((banner) => banner.placement === 'below');
+
+  const safeSlides = Array.isArray(initialSlides) ? initialSlides : (initialSlides as any)?.data || [];
+
+  // Map standalone HeroSlide entries targeted to non-hero placements into standalone banner items
+  const heroStandalonePromotional: WebinarBannerData[] = safeSlides
+    .filter((s: any) => s && s.is_active !== false && s.display_mode === 'standalone' && s.standalone_placement === 'promotional')
+    .map((s: any) => ({
+      id: `hero-promo-${s.id}`,
+      title: s.title || s.heading,
+      desktop_image_url: s.desktop_image_url,
+      mobile_image_url: s.mobile_image_url,
+      destination_url: s.cta_link || '',
+      display_mode: 'standalone',
+      placement: 'carousel',
+      sort_order: s.sort_order ?? 0,
+    }));
+
+  const heroStandaloneBelow: WebinarBannerData[] = safeSlides
+    .filter((s: any) => s && s.is_active !== false && s.display_mode === 'standalone' && s.standalone_placement === 'below_most_searched')
+    .map((s: any) => ({
+      id: `hero-below-${s.id}`,
+      title: s.title || s.heading,
+      desktop_image_url: s.desktop_image_url,
+      mobile_image_url: s.mobile_image_url,
+      destination_url: s.cta_link || '',
+      display_mode: 'standalone',
+      placement: 'below',
+      sort_order: s.sort_order ?? 0,
+    }));
+
+  // Respect display_mode strictly: carousel banners go to carousel; standalone banners render independently
+  const standaloneHeroPromos = webinarBanners.filter(
+    (b) => b.display_mode === 'standalone' && b.placement === 'hero'
+  );
+  const carouselBanners = webinarBanners.filter(
+    (banner) => banner.display_mode !== 'standalone' && banner.placement !== 'below' && banner.placement !== 'hero'
+  );
+  const standalonePromotionalBanners = [
+    ...webinarBanners.filter(
+      (b) => b.display_mode === 'standalone' && b.placement !== 'below' && b.placement !== 'hero'
+    ),
+    ...heroStandalonePromotional,
+  ];
+  const belowMostSearchedBanners = [
+    ...webinarBanners.filter((banner) => banner.placement === 'below'),
+    ...heroStandaloneBelow,
+  ];
 
   const handleProductClick = (slug: string) => {
     router.push(`/products/${slug}`);
@@ -114,7 +164,6 @@ export default function HomeClient({
   const safeRecommended = Array.isArray(initialRecommended)
     ? initialRecommended
     : (initialRecommended as any)?.data || (initialRecommended as any)?.results || [];
-  const safeSlides = Array.isArray(initialSlides) ? initialSlides : (initialSlides as any)?.data || [];
   const safeCombos = Array.isArray(initialCombos) ? initialCombos : (initialCombos as any)?.data || [];
   const safeSolutions = Array.isArray(initialSolutions) ? initialSolutions : (initialSolutions as any)?.data || [];
   const safeDailyOffers = Array.isArray(initialDailyOffers) ? initialDailyOffers : (initialDailyOffers as any)?.data || [];
@@ -215,7 +264,11 @@ export default function HomeClient({
 
   return (
     <>
-      <Hero initialSlides={safeSlides} initialPromoBanner={initialPromoBanner} />
+      <Hero
+        initialSlides={safeSlides}
+        initialPromoBanner={initialPromoBanner}
+        standaloneHeroPromos={standaloneHeroPromos}
+      />
       <CategoryList onCategoryClick={handleCategoryClick} initialCategories={mappedCategories} />
       <WhyChooseBanner />
       <DailyOffersSection initialOffers={safeDailyOffers} />
@@ -238,6 +291,7 @@ export default function HomeClient({
       />
       <CustomProductSections sections={customSections} placement="new-arrivals" />
       <WebinarEventsBanner banners={carouselBanners} />
+      <StandalonePromoBanners banners={standalonePromotionalBanners} />
       {trendingDisplayOrder === 1 && renderTrendingSection()}
       <BrandLogos initialBrands={initialBrands} />
       <FeaturedCombos

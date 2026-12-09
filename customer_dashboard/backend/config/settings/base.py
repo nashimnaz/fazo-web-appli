@@ -652,6 +652,22 @@ FAAZO_SELLER_GSTIN = env.str("FAAZO_SELLER_GSTIN", default="").strip()
 # Redis & Celery Task Queue Configuration
 # ============================================================
 REDIS_URL = env("REDIS_URL", default="redis://localhost:6379/0")
+USE_REDIS_CACHE = env.bool("USE_REDIS_CACHE", default=not DEBUG)
+
+if USE_REDIS_CACHE:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+        }
+    }
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        }
+    }
+
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
 

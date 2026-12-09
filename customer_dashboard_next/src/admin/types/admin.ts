@@ -409,14 +409,23 @@ export interface HomepagePromoBanner {
   updated_at?: string;
 }
 
+export type BannerDisplayMode = 'carousel' | 'standalone';
+export type BannerTargetPlatform = 'both' | 'website' | 'app';
+
 export interface HeroSlide {
   id: string;
+  title?: string;
   heading: string;
   subheading: string;
   cta_text: string;
   cta_link: string;
   desktop_image_url: string | null;
   mobile_image_url: string | null;
+  display_mode?: BannerDisplayMode;
+  standalone_placement?: 'hero' | 'promotional' | 'below_most_searched';
+  target_platform?: BannerTargetPlatform;
+  start_date?: string | null;
+  end_date?: string | null;
   sort_order: number;
   is_active: boolean;
   visual_layout?: any;
@@ -928,10 +937,15 @@ export interface WebinarBannerSetting {
 
 export interface WebinarBannerItem {
   id: string;
+  title?: string;
   desktop_image_url: string | null;
   mobile_image_url: string | null;
   destination_url: string;
-  placement: 'carousel' | 'below';
+  display_mode?: BannerDisplayMode;
+  placement: 'carousel' | 'below' | 'hero';
+  target_platform?: BannerTargetPlatform;
+  start_date?: string | null;
+  end_date?: string | null;
   status: 'draft' | 'published';
   is_active: boolean;
   sort_order: number;

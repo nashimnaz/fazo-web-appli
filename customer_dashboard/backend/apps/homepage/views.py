@@ -121,6 +121,19 @@ class ReorderMixin:
 # 1. Hero Slides
 # ============================================================
 
+def _filter_public_banner_qs(qs, request):
+    """Apply active schedule window and optional platform filter for storefront queries."""
+    now = timezone.now()
+    qs = qs.filter(
+        (models.Q(start_date__isnull=True) | models.Q(start_date__lte=now))
+        & (models.Q(end_date__isnull=True) | models.Q(end_date__gte=now))
+    )
+    platform = (request.query_params.get("platform") or "").strip().lower()
+    if platform in ("website", "app"):
+        qs = qs.filter(target_platform__in=["both", platform])
+    return qs
+
+
 class HeroSlideViewSet(ReorderMixin, BaseModelViewSet):
     """
     list/retrieve: public
@@ -131,8 +144,8 @@ class HeroSlideViewSet(ReorderMixin, BaseModelViewSet):
     def get_queryset(self):
         qs = HeroSlide.objects.all()
         if not (self.request.user.is_authenticated and
-                getattr(self.request.user, "role", None) == "admin"):
-            qs = qs.filter(is_active=True)
+                IsAdmin._is_admin(self.request.user)):
+            qs = _filter_public_banner_qs(qs.filter(is_active=True), self.request)
         return qs
 
     def get_permissions(self):
@@ -1024,9 +1037,12 @@ class WebinarBannerViewSet(ReorderMixin, BaseModelViewSet):
         if not is_admin:
             if not WebinarBannerSetting.get_settings().is_section_enabled:
                 return WebinarBanner.objects.none()
-            qs = qs.filter(is_active=True, status="published").filter(
-                (models.Q(desktop_image__isnull=False) & ~models.Q(desktop_image=""))
-                | (models.Q(mobile_image__isnull=False) & ~models.Q(mobile_image=""))
+            qs = _filter_public_banner_qs(
+                qs.filter(is_active=True, status="published").filter(
+                    (models.Q(desktop_image__isnull=False) & ~models.Q(desktop_image=""))
+                    | (models.Q(mobile_image__isnull=False) & ~models.Q(mobile_image=""))
+                ),
+                self.request,
             )
         return qs
 
@@ -1055,12 +1071,15 @@ class WebinarBannerCompositeView(APIView):
                 "banners": [],
             })
 
-        qs = WebinarBanner.objects.filter(
-            is_active=True,
-            status="published",
-        ).filter(
-            (models.Q(desktop_image__isnull=False) & ~models.Q(desktop_image=""))
-            | (models.Q(mobile_image__isnull=False) & ~models.Q(mobile_image=""))
+        qs = _filter_public_banner_qs(
+            WebinarBanner.objects.filter(
+                is_active=True,
+                status="published",
+            ).filter(
+                (models.Q(desktop_image__isnull=False) & ~models.Q(desktop_image=""))
+                | (models.Q(mobile_image__isnull=False) & ~models.Q(mobile_image=""))
+            ),
+            request,
         ).order_by("sort_order", "created_at")
 
         serializer = WebinarBannerReadSerializer(qs, many=True, context={"request": request})

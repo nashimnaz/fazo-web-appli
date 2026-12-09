@@ -39,7 +39,7 @@ export default async function HomePage() {
     mostSearchedRes,
     webinarBannersRes,
   ] = await Promise.all([
-    serverFetch<any[]>('homepage/hero/', { revalidate }),
+    serverFetch<any[]>('homepage/hero/', { revalidate, params: { platform: 'website' } }),
     serverFetch<any>('homepage/promo-banner/', { revalidate }),
     serverFetch<any[]>('homepage/categories/', { revalidate }),
     serverFetch<any[]>('homepage/brands/', { revalidate }),
@@ -55,7 +55,7 @@ export default async function HomePage() {
     serverFetch<any>('homepage/new-arrivals/', { revalidate }),
     serverFetch<any>('homepage/trending/', { revalidate }),
     serverFetch<any>('homepage/most-searched/', { revalidate }),
-    serverFetch<any>('homepage/webinar-banners/', { revalidate }),
+    serverFetch<any>('homepage/webinar-banners/', { revalidate, params: { platform: 'website' } }),
   ]);
 
   const initialSlides = heroRes.data || [];

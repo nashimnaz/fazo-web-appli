@@ -12,6 +12,9 @@ from apps.inventory.serializers import ProductInventoryInlineSerializer
 
 
 from .models import (
+    BannerDisplayMode,
+    BannerTargetPlatform,
+    HeroStandalonePlacement,
     HomepagePromoBanner,
     HeroSlide,
     HomepageCategory,
@@ -173,6 +176,53 @@ class HomepagePromoBannerSerializer(serializers.ModelSerializer):
 # 1. Hero Slides
 # ============================================================
 
+MOBILE_BANNER_TARGET_RATIO = 2048.0 / 902.0  # ~2.2705:1
+MOBILE_BANNER_MIN_RATIO = 2.05
+MOBILE_BANNER_MAX_RATIO = 2.50
+
+
+def validate_mobile_banner_aspect_ratio(file_obj):
+    """Ensure uploaded raster mobile banner images match the 2.27:1 (2048x902) ratio."""
+    if not file_obj or not hasattr(file_obj, "read"):
+        return
+    name = (getattr(file_obj, "name", "") or "").lower()
+    content_type = (getattr(file_obj, "content_type", "") or "").lower()
+    if name.endswith(".svg") or "svg" in content_type:
+        return
+
+    try:
+        from PIL import Image
+        pos = file_obj.tell() if hasattr(file_obj, "tell") else 0
+        file_obj.seek(0)
+        with Image.open(file_obj) as img:
+            width, height = img.size
+        file_obj.seek(pos)
+    except Exception:
+        return
+
+    if not width or not height:
+        raise serializers.ValidationError("Could not read mobile banner image dimensions.")
+
+    if width < 400 or height < 175:
+        raise serializers.ValidationError(
+            f"Mobile banner image is too small ({width}×{height} px). Minimum recommended size is 680×300 px (recommended 2048×902 px)."
+        )
+
+    ratio = width / float(height)
+    if ratio < MOBILE_BANNER_MIN_RATIO or ratio > MOBILE_BANNER_MAX_RATIO:
+        raise serializers.ValidationError(
+            f"Mobile banner image must follow a 2.27:1 aspect ratio (recommended 2048×902 px). "
+            f"Uploaded image is {width}×{height} px ({ratio:.2f}:1)."
+        )
+
+
+def validate_banner_schedule(attrs, instance=None):
+    start_date = attrs.get("start_date", getattr(instance, "start_date", None))
+    end_date = attrs.get("end_date", getattr(instance, "end_date", None))
+    if start_date and end_date and end_date < start_date:
+        raise serializers.ValidationError({"end_date": "End date must be on or after start date."})
+
+
 class HeroSlideReadSerializer(serializers.ModelSerializer):
     desktop_image_url = serializers.SerializerMethodField()
     mobile_image_url  = serializers.SerializerMethodField()
@@ -180,9 +230,11 @@ class HeroSlideReadSerializer(serializers.ModelSerializer):
     class Meta:
         model  = HeroSlide
         fields = [
-            "id", "heading", "subheading",
+            "id", "title", "heading", "subheading",
             "cta_text", "cta_link",
             "desktop_image_url", "mobile_image_url",
+            "display_mode", "standalone_placement", "target_platform",
+            "start_date", "end_date",
             "visual_layout",
             "sort_order", "is_active",
         ]
@@ -195,24 +247,53 @@ class HeroSlideReadSerializer(serializers.ModelSerializer):
 
 
 class HeroSlideWriteSerializer(serializers.ModelSerializer):
+    title = serializers.CharField(required=False, allow_blank=True, default="")
     heading = serializers.CharField(required=False, allow_blank=True)
     subheading = serializers.CharField(required=False, allow_blank=True)
     cta_text = serializers.CharField(required=False, allow_blank=True)
     cta_link = serializers.CharField(required=False, allow_blank=True)
     desktop_image = FlexibleImageField(required=False, allow_null=True)
     mobile_image  = FlexibleImageField(required=False, allow_null=True)
+    display_mode = serializers.ChoiceField(
+        choices=BannerDisplayMode.choices,
+        required=False,
+        default=BannerDisplayMode.CAROUSEL,
+    )
+    standalone_placement = serializers.ChoiceField(
+        choices=HeroStandalonePlacement.choices,
+        required=False,
+        default=HeroStandalonePlacement.HERO,
+    )
+    target_platform = serializers.ChoiceField(
+        choices=BannerTargetPlatform.choices,
+        required=False,
+        default=BannerTargetPlatform.BOTH,
+    )
+    start_date = EmptySafeDateTimeField(required=False, allow_null=True)
+    end_date = EmptySafeDateTimeField(required=False, allow_null=True)
     visual_layout = FlexibleJSONField(required=False, default=dict)
 
     class Meta:
         model  = HeroSlide
         fields = [
-            "id", "heading", "subheading",
+            "id", "title", "heading", "subheading",
             "cta_text", "cta_link",
             "desktop_image", "mobile_image",
+            "display_mode", "standalone_placement", "target_platform",
+            "start_date", "end_date",
             "visual_layout",
             "sort_order", "is_active",
         ]
         read_only_fields = ["id"]
+
+    def validate_mobile_image(self, value):
+        if value:
+            validate_mobile_banner_aspect_ratio(value)
+        return value
+
+    def validate(self, attrs):
+        validate_banner_schedule(attrs, self.instance)
+        return attrs
 
 
 # ============================================================
@@ -1727,10 +1808,15 @@ class WebinarBannerReadSerializer(serializers.ModelSerializer):
         model = WebinarBanner
         fields = [
             "id",
+            "title",
             "desktop_image_url",
             "mobile_image_url",
             "destination_url",
+            "display_mode",
             "placement",
+            "target_platform",
+            "start_date",
+            "end_date",
             "status",
             "is_active",
             "sort_order",
@@ -1748,9 +1834,22 @@ class WebinarBannerReadSerializer(serializers.ModelSerializer):
 
 
 class WebinarBannerWriteSerializer(serializers.ModelSerializer):
+    title = serializers.CharField(required=False, allow_blank=True, default="")
     desktop_image = FlexibleImageField(required=False, allow_null=True)
     mobile_image = FlexibleImageField(required=False, allow_null=True)
     destination_url = serializers.CharField(required=False, allow_blank=True, default="")
+    display_mode = serializers.ChoiceField(
+        choices=BannerDisplayMode.choices,
+        required=False,
+        default=BannerDisplayMode.CAROUSEL,
+    )
+    target_platform = serializers.ChoiceField(
+        choices=BannerTargetPlatform.choices,
+        required=False,
+        default=BannerTargetPlatform.BOTH,
+    )
+    start_date = EmptySafeDateTimeField(required=False, allow_null=True)
+    end_date = EmptySafeDateTimeField(required=False, allow_null=True)
     desktop_image_url = serializers.SerializerMethodField(read_only=True)
     mobile_image_url = serializers.SerializerMethodField(read_only=True)
 
@@ -1758,17 +1857,31 @@ class WebinarBannerWriteSerializer(serializers.ModelSerializer):
         model = WebinarBanner
         fields = [
             "id",
+            "title",
             "desktop_image",
             "desktop_image_url",
             "mobile_image",
             "mobile_image_url",
             "destination_url",
+            "display_mode",
             "placement",
+            "target_platform",
+            "start_date",
+            "end_date",
             "status",
             "is_active",
             "sort_order",
         ]
         read_only_fields = ["id", "desktop_image_url", "mobile_image_url"]
+
+    def validate_mobile_image(self, value):
+        if value:
+            validate_mobile_banner_aspect_ratio(value)
+        return value
+
+    def validate(self, attrs):
+        validate_banner_schedule(attrs, self.instance)
+        return attrs
 
     def get_desktop_image_url(self, obj):
         if obj.desktop_image.name == "bundled/faazo-clinical-equipment-banner.webp":

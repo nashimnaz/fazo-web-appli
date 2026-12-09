@@ -2,7 +2,7 @@ import csv
 import uuid
 from decimal import Decimal
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Exists, OuterRef, Q, Sum
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -59,13 +59,35 @@ class OrderListView(APIView):
         orders = Order.objects.filter(user=user).prefetch_related(
             'items__product__images', 
             'shipping_address',
-            'status_history__changed_by'
+            'status_history__changed_by',
+            'shipments',
         )
 
-        # Filters
+        # Filters (keep pre-pickup SHIPPED orders aligned with "processing")
+        actually_shipped_states = [
+            "picked_up",
+            "reached_hub",
+            "in_transit",
+            "out_for_delivery",
+            "delivered",
+        ]
         status_filter = request.query_params.get('status')
         if status_filter and status_filter != 'all':
-            orders = orders.filter(status=status_filter)
+            from apps.shipping.models import Shipment
+            active_shipments = Shipment.objects.filter(order=OuterRef("pk")).exclude(shipment_status="cancelled")
+            shipped_shipments = active_shipments.filter(shipment_status__in=actually_shipped_states)
+
+            if status_filter == 'processing':
+                orders = orders.filter(
+                    Q(status='processing') |
+                    (Q(status='shipped') & Exists(active_shipments) & ~Exists(shipped_shipments))
+                )
+            elif status_filter == 'shipped':
+                orders = orders.filter(status='shipped').exclude(
+                    Exists(active_shipments) & ~Exists(shipped_shipments)
+                )
+            else:
+                orders = orders.filter(status=status_filter)
 
         search_query = request.query_params.get('search')
         if search_query:

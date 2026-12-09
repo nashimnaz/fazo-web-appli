@@ -19,20 +19,31 @@ import {
 } from 'lucide-react';
 import { webinarBannersService } from '../../services/adminService';
 import { useAdmin } from '../../contexts/AdminContext';
-import type { WebinarBannerItem } from '../../types/admin';
+import type { BannerDisplayMode, BannerTargetPlatform, WebinarBannerItem } from '../../types/admin';
 import { getAbsoluteImageUrl } from '@/lib/api';
 import LoadingOverlay from '../LoadingOverlay';
 import ConfirmDialog from '../ConfirmDialog';
 import EmptyState from '../EmptyState';
 import ImageUploader from '../ImageUploader';
 import { WebinarBannerArtwork } from '@/components/store/WebinarEventsBanner';
+import {
+  formatDateTimeLocal,
+  inspectImageUrlDimensions,
+  validateMobileBannerFile,
+  type ImageDimensionInfo,
+} from '../../utils/bannerImageValidation';
 
 const BLANK_FORM = {
+  title: '',
   desktop_image: null as File | string | null,
   mobile_image: null as File | string | null,
   destination_url: '',
   sort_order: 0,
+  display_mode: 'carousel' as BannerDisplayMode,
   placement: 'carousel' as WebinarBannerItem['placement'],
+  target_platform: 'both' as BannerTargetPlatform,
+  start_date: '',
+  end_date: '',
   is_active: true,
   status: 'published' as 'draft' | 'published',
 };
@@ -57,6 +68,8 @@ export default function WebinarBannersManager() {
   const [mobileCleared, setMobileCleared] = useState(false);
   const [desktopPreviewUrl, setDesktopPreviewUrl] = useState<string | null>(null);
   const [mobilePreviewUrl, setMobilePreviewUrl] = useState<string | null>(null);
+  const [mobileDims, setMobileDims] = useState<ImageDimensionInfo | null>(null);
+  const [mobileValidationError, setMobileValidationError] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
 
   const load = async () => {
@@ -137,6 +150,8 @@ export default function WebinarBannersManager() {
     setMobileCleared(false);
     setDesktopPreviewUrl(null);
     setMobilePreviewUrl(null);
+    setMobileDims(null);
+    setMobileValidationError(null);
     setForm({
       ...BLANK_FORM,
       sort_order: banners.length + 1,
@@ -148,14 +163,26 @@ export default function WebinarBannersManager() {
     setEditItem(item);
     setDesktopCleared(false);
     setMobileCleared(false);
-    setDesktopPreviewUrl(item.desktop_image_url ? getAbsoluteImageUrl(item.desktop_image_url) : null);
-    setMobilePreviewUrl(item.mobile_image_url ? getAbsoluteImageUrl(item.mobile_image_url) : null);
+    const deskUrl = item.desktop_image_url ? getAbsoluteImageUrl(item.desktop_image_url) : null;
+    const mobUrl = item.mobile_image_url ? getAbsoluteImageUrl(item.mobile_image_url) : null;
+    setDesktopPreviewUrl(deskUrl);
+    setMobilePreviewUrl(mobUrl);
+    setMobileDims(null);
+    setMobileValidationError(null);
+    if (mobUrl) {
+      inspectImageUrlDimensions(mobUrl).then((dims) => setMobileDims(dims));
+    }
     setForm({
+      title: item.title || '',
       desktop_image: item.desktop_image_url || null,
       mobile_image: item.mobile_image_url || null,
       destination_url: item.destination_url || '',
       sort_order: item.sort_order ?? 0,
+      display_mode: item.display_mode || 'carousel',
       placement: item.placement || 'carousel',
+      target_platform: item.target_platform || 'both',
+      start_date: formatDateTimeLocal(item.start_date),
+      end_date: formatDateTimeLocal(item.end_date),
       is_active: item.is_active,
       status: item.status || 'published',
     });
@@ -174,7 +201,19 @@ export default function WebinarBannersManager() {
     setDesktopPreviewUrl(null);
   };
 
-  const handleMobileUpload = (file: File) => {
+  const handleMobileUpload = async (file: File) => {
+    const check = await validateMobileBannerFile(file);
+    setMobileDims(check.dimensions || null);
+    if (!check.valid) {
+      setMobileValidationError(check.error || 'Invalid mobile banner image.');
+      showToast({
+        variant: 'error',
+        title: 'Invalid mobile banner ratio',
+        message: check.error || 'Mobile banner must match 2.27:1 (2048 × 902 px).',
+      });
+      return;
+    }
+    setMobileValidationError(null);
     setMobileCleared(false);
     setForm((prev) => ({ ...prev, mobile_image: file }));
     setMobilePreviewUrl(URL.createObjectURL(file));
@@ -182,6 +221,8 @@ export default function WebinarBannersManager() {
 
   const handleMobileRemove = () => {
     setMobileCleared(true);
+    setMobileDims(null);
+    setMobileValidationError(null);
     setForm((prev) => ({ ...prev, mobile_image: null }));
     setMobilePreviewUrl(null);
   };
@@ -194,7 +235,25 @@ export default function WebinarBannersManager() {
       showToast({
         variant: 'error',
         title: 'Desktop banner image is required',
-        message: 'Upload at least a desktop banner image (recommended 3.13:1 / 1917×612 px).',
+        message: 'Upload at least a desktop banner image or a 2.27:1 mobile banner image.',
+      });
+      return;
+    }
+
+    if (mobileValidationError) {
+      showToast({
+        variant: 'error',
+        title: 'Fix mobile image validation',
+        message: mobileValidationError,
+      });
+      return;
+    }
+
+    if (form.start_date && form.end_date && new Date(form.end_date) < new Date(form.start_date)) {
+      showToast({
+        variant: 'error',
+        title: 'Invalid schedule window',
+        message: 'End date must be on or after start date.',
       });
       return;
     }
@@ -202,9 +261,14 @@ export default function WebinarBannersManager() {
     setSaving(true);
     try {
       const fd = new FormData();
+      fd.append('title', form.title.trim());
       fd.append('destination_url', form.destination_url.trim());
       fd.append('sort_order', String(form.sort_order));
+      fd.append('display_mode', form.display_mode);
       fd.append('placement', form.placement);
+      fd.append('target_platform', form.target_platform);
+      fd.append('start_date', form.start_date ? new Date(form.start_date).toISOString() : '');
+      fd.append('end_date', form.end_date ? new Date(form.end_date).toISOString() : '');
       fd.append('is_active', String(form.is_active));
       fd.append('status', publishStatus);
 
@@ -474,8 +538,31 @@ export default function WebinarBannersManager() {
                     )}
                   </button>
 
-                  <span className="text-xs text-slate-600">
-                    {banner.placement === 'below' ? 'Below Most Searched Products' : 'Main carousel'}
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                      banner.display_mode === 'standalone'
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                        : 'bg-sky-50 text-sky-700 border-sky-200'
+                    }`}
+                  >
+                    {banner.display_mode === 'standalone' ? 'Standalone Banner' : 'Carousel Banner'}
+                  </span>
+
+                  <span className="text-xs font-medium text-slate-700">
+                    {banner.title ? `${banner.title} · ` : ''}
+                    {banner.placement === 'below'
+                      ? 'Below Most Searched'
+                      : banner.placement === 'hero'
+                      ? 'Homepage Hero'
+                      : 'Promotional Section'}
+                  </span>
+
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 uppercase">
+                    {banner.target_platform === 'website'
+                      ? 'Web Only'
+                      : banner.target_platform === 'app'
+                      ? 'App Only'
+                      : 'Web & App'}
                   </span>
 
                   {banner.destination_url && (
@@ -566,6 +653,20 @@ export default function WebinarBannersManager() {
 
             {/* Modal Body */}
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {/* Banner Title / Internal Name */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Banner Title / Internal Name
+                </label>
+                <input
+                  type="text"
+                  value={form.title}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  placeholder="e.g. Q4 Clinical Dental Expo or Winter Offer Banner"
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#006670]"
+                />
+              </div>
+
               {/* Image Uploaders */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
@@ -581,46 +682,97 @@ export default function WebinarBannersManager() {
 
                 <div className="space-y-2">
                   <ImageUploader
-                    label="Mobile Banner Image (Optional)"
+                    label="Mobile Banner Image (2.27:1 · Recommended 2048 × 902 px)"
                     currentUrl={mobilePreviewUrl}
                     onUpload={handleMobileUpload}
                     onRemove={mobilePreviewUrl ? handleMobileRemove : undefined}
-                    aspectRatio={4 / 5}
+                    aspectRatio={2048 / 902}
                     disableCrop={true}
                   />
-                  {!mobilePreviewUrl && (
+                  {mobileDims && (
+                    <p className="text-[11px] font-medium text-[#006670]">
+                      Detected: {mobileDims.width} × {mobileDims.height} px (Ratio {mobileDims.ratio.toFixed(2)}:1)
+                    </p>
+                  )}
+                  {mobileValidationError && (
+                    <p className="text-[11px] font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                      {mobileValidationError}
+                    </p>
+                  )}
+                  {!mobilePreviewUrl && !mobileValidationError && (
                     <p className="text-[11px] text-slate-400">
-                      If omitted, mobile devices will scale the complete desktop banner proportionally.
+                      Upload 2.27:1 artwork (e.g. 2048 × 902 px). If omitted, mobile renders proportionally in a 2.27:1 frame.
                     </p>
                   )}
                 </div>
               </div>
 
-              {/* Simple Display Settings (No text/title fields) */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
-                <label className="block text-sm font-medium text-slate-700">
-                  Homepage placement
+              {/* Banner Display Mode */}
+              <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide">
+                  Banner Display Mode
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, display_mode: 'carousel' }))}
+                    className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                      form.display_mode === 'carousel'
+                        ? 'border-[#006670] bg-teal-50/60 ring-1 ring-[#006670]'
+                        : 'border-slate-200 hover:border-slate-300 bg-white'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-slate-900">Option A — Carousel Banner</div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Appears inside the promotional carousel with auto-slide, manual controls, and ordering.
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, display_mode: 'standalone' }))}
+                    className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                      form.display_mode === 'standalone'
+                        ? 'border-[#006670] bg-teal-50/60 ring-1 ring-[#006670]'
+                        : 'border-slate-200 hover:border-slate-300 bg-white'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-slate-900">Option B — Standalone Banner</div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Renders independently in the selected placement without rotating inside the carousel.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              {/* Placement, Platform, Destination & Scheduling */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
+                <label className="block text-xs font-semibold text-slate-700">
+                  {form.display_mode === 'standalone' ? 'Standalone Placement' : 'Section Placement'}
                   <select
                     value={form.placement}
                     onChange={(e) => setForm({ ...form, placement: e.target.value as WebinarBannerItem['placement'] })}
-                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                   >
-                    <option value="carousel">Main carousel</option>
+                    <option value="carousel">Promotional Section (After New Arrivals)</option>
                     <option value="below">Below Most Searched Products</option>
+                    {form.display_mode === 'standalone' && (
+                      <option value="hero">Homepage Hero Area</option>
+                    )}
                   </select>
                 </label>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Optional Destination URL (makes full image clickable)
-                  </label>
-                  <input
-                    type="text"
-                    value={form.destination_url}
-                    onChange={(e) => setForm({ ...form, destination_url: e.target.value })}
-                    placeholder="Optional e.g. /offers or https://zoom.us/..."
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#006670]"
-                  />
-                </div>
+
+                <label className="block text-xs font-semibold text-slate-700">
+                  Target Platform
+                  <select
+                    value={form.target_platform}
+                    onChange={(e) => setForm({ ...form, target_platform: e.target.value as BannerTargetPlatform })}
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                  >
+                    <option value="both">Website &amp; Mobile App</option>
+                    <option value="website">Website Only</option>
+                    <option value="app">Mobile App Only</option>
+                  </select>
+                </label>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -633,6 +785,43 @@ export default function WebinarBannersManager() {
                     onChange={(e) =>
                       setForm({ ...form, sort_order: parseInt(e.target.value, 10) || 0 })
                     }
+                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#006670]"
+                  />
+                </div>
+
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Destination URL or App Deep Link (makes full banner clickable)
+                  </label>
+                  <input
+                    type="text"
+                    value={form.destination_url}
+                    onChange={(e) => setForm({ ...form, destination_url: e.target.value })}
+                    placeholder="e.g. /offers, /products/category/implants, or https://..."
+                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#006670]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Start Date &amp; Time (Optional)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={form.start_date}
+                    onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#006670]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    End Date &amp; Time (Optional)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={form.end_date}
+                    onChange={(e) => setForm({ ...form, end_date: e.target.value })}
                     className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#006670]"
                   />
                 </div>

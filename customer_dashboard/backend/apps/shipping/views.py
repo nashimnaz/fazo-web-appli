@@ -319,20 +319,19 @@ class AdminCreateCourierShipmentView(APIView):
                     existing_shipment=shipment,
                 )
 
-                # Move order to SHIPPED
-                order.status = OrderStatus.SHIPPED
+                # Attach courier details while keeping Order in Processing until courier picks up & ships
                 order.tracking_number = shipment.awb_number
                 order.shipping_carrier = shipment.courier_name
-                from django.utils import timezone
-                order.shipped_at = timezone.now()
+                if order.status in [OrderStatus.PACKED, OrderStatus.PENDING_PAYMENT]:
+                    order.status = OrderStatus.PROCESSING
                 order.save(update_fields=[
-                    "status", "tracking_number", "shipping_carrier", "shipped_at",
+                    "status", "tracking_number", "shipping_carrier",
                 ])
                 OrderStatusHistory.objects.create(
                     order=order,
-                    status=OrderStatus.SHIPPED,
+                    status=order.status,
                     changed_by=request.user,
-                    notes=f"Courier shipment created via Shiprocket. AWB: {shipment.awb_number}",
+                    notes=f"Courier shipment created via Shiprocket (awaiting pickup). AWB: {shipment.awb_number}",
                 )
 
                 # Deduct inventory after successful order creation and AWB generation

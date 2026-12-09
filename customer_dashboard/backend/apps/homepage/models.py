@@ -118,12 +118,30 @@ class HomepagePromoBanner(BaseModel):
 # 1. Hero Slides
 # ============================================================
 
+class BannerDisplayMode(models.TextChoices):
+    CAROUSEL = "carousel", "Carousel Banner"
+    STANDALONE = "standalone", "Standalone Banner"
+
+
+class BannerTargetPlatform(models.TextChoices):
+    BOTH = "both", "Website & Mobile App"
+    WEBSITE = "website", "Website Only"
+    APP = "app", "Mobile App Only"
+
+
+class HeroStandalonePlacement(models.TextChoices):
+    HERO = "hero", "Homepage Hero Area"
+    PROMOTIONAL = "promotional", "Promotional Section"
+    BELOW_MOST_SEARCHED = "below_most_searched", "Below Most Searched Products"
+
+
 class HeroSlide(BaseModel):
     """
-    A single hero banner slide for the homepage carousel.
+    A single hero/promotional banner for the homepage.
 
-    Supports separate images for desktop and mobile to allow
-    responsive art direction without CSS cropping hacks.
+    Supports carousel and standalone display modes, separate images for
+    desktop and mobile (2.27:1 / 2048x902), target platform filtering,
+    and optional start/end scheduling.
     """
 
     class Meta:
@@ -131,6 +149,12 @@ class HeroSlide(BaseModel):
         verbose_name_plural = "Hero Slides"
         ordering = ["sort_order", "created_at"]
 
+    title = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        verbose_name="Banner Title / Internal Name",
+    )
     desktop_image = OptimizedImageField(
         upload_to="homepage/hero/desktop/",
         null=True,
@@ -143,7 +167,7 @@ class HeroSlide(BaseModel):
         null=True,
         blank=True,
         verbose_name="Mobile Image",
-        help_text="Recommended: 375×500 px or 3:4 aspect ratio.",
+        help_text="Recommended: 2048 × 902 px (2.27:1 aspect ratio) for mobile web and app.",
     )
     heading = models.CharField(
         max_length=200,
@@ -168,6 +192,37 @@ class HeroSlide(BaseModel):
         verbose_name="CTA Link",
         help_text="Relative path or anchor e.g. /products or #products",
     )
+    display_mode = models.CharField(
+        max_length=20,
+        choices=BannerDisplayMode.choices,
+        default=BannerDisplayMode.CAROUSEL,
+        db_index=True,
+        verbose_name="Display Mode",
+    )
+    standalone_placement = models.CharField(
+        max_length=30,
+        choices=HeroStandalonePlacement.choices,
+        default=HeroStandalonePlacement.HERO,
+        db_index=True,
+        verbose_name="Standalone Placement",
+    )
+    target_platform = models.CharField(
+        max_length=20,
+        choices=BannerTargetPlatform.choices,
+        default=BannerTargetPlatform.BOTH,
+        db_index=True,
+        verbose_name="Target Platform",
+    )
+    start_date = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Start Date",
+    )
+    end_date = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="End Date",
+    )
     sort_order = models.PositiveSmallIntegerField(
         default=0,
         db_index=True,
@@ -186,7 +241,7 @@ class HeroSlide(BaseModel):
     )
 
     def __str__(self):
-        return self.heading or f"Hero Slide #{self.pk}"
+        return self.title or self.heading or f"Hero Slide #{self.pk}"
 
 
 # ============================================================
@@ -2020,24 +2075,51 @@ class WebinarBanner(BaseModel):
         ("published", "Published"),
     ]
 
+    PLACEMENT_CHOICES = [
+        ("carousel", "Promotional Section (Default)"),
+        ("below", "Below Most Searched Products"),
+        ("hero", "Homepage Hero Area"),
+    ]
+
+    title = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        verbose_name="Banner Title / Internal Name",
+    )
+    display_mode = models.CharField(
+        max_length=20,
+        choices=BannerDisplayMode.choices,
+        default=BannerDisplayMode.CAROUSEL,
+        db_index=True,
+        verbose_name="Display Mode",
+    )
     placement = models.CharField(
-        max_length=12,
-        choices=[("carousel", "Main carousel"), ("below", "Below the carousel")],
+        max_length=24,
+        choices=PLACEMENT_CHOICES,
         default="carousel",
+        db_index=True,
+    )
+    target_platform = models.CharField(
+        max_length=20,
+        choices=BannerTargetPlatform.choices,
+        default=BannerTargetPlatform.BOTH,
+        db_index=True,
+        verbose_name="Target Platform",
     )
     desktop_image = OptimizedImageField(
         upload_to="homepage/webinar_banners/desktop/",
         null=True,
         blank=True,
         verbose_name="Desktop Banner Image",
-        help_text="Recommended aspect ratio ~3.13:1 (e.g. 1917 x 612 px).",
+        help_text="Recommended aspect ratio ~3.13:1 / 4.5:1 for desktop.",
     )
     mobile_image = OptimizedImageField(
         upload_to="homepage/webinar_banners/mobile/",
         null=True,
         blank=True,
         verbose_name="Mobile Banner Image",
-        help_text="Optional mobile banner image. Falls back proportionally to desktop image if omitted.",
+        help_text="Mobile banner image in 2.27:1 aspect ratio (recommended 2048 × 902 px).",
     )
     destination_url = models.CharField(
         max_length=500,
@@ -2045,6 +2127,16 @@ class WebinarBanner(BaseModel):
         default="",
         verbose_name="Optional Destination URL",
         help_text="Optional link opened when clicking the banner image. Leave blank for non-clickable image.",
+    )
+    start_date = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Start Date",
+    )
+    end_date = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="End Date",
     )
     status = models.CharField(
         max_length=20,
@@ -2065,7 +2157,7 @@ class WebinarBanner(BaseModel):
     )
 
     def __str__(self):
-        return f"Webinar Banner #{self.sort_order} ({self.status})"
+        return self.title or f"Promotional Banner #{self.sort_order} ({self.display_mode}/{self.status})"
 
 
 # ============================================================

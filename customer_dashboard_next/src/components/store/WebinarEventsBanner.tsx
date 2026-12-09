@@ -14,10 +14,13 @@ import 'swiper/css/pagination';
 
 export interface WebinarBannerData {
   id: string;
+  title?: string;
   desktop_image_url?: string | null;
   mobile_image_url?: string | null;
   destination_url?: string | null;
-  placement?: 'carousel' | 'below';
+  display_mode?: 'carousel' | 'standalone';
+  placement?: 'carousel' | 'below' | 'hero';
+  target_platform?: 'both' | 'website' | 'app';
   status?: 'draft' | 'published';
   is_active?: boolean;
   sort_order?: number;
@@ -57,15 +60,16 @@ export const WebinarBannerArtwork: React.FC<{
   const renderArtwork = () => {
     if (viewportMode === 'mobile') {
       const mSrc = mobileSrc || desktopSrc;
+      const isDedicatedMobile = Boolean(mobileSrc);
       return (
         <PreservedBannerImage
           key={`mobile-${mSrc}`}
           src={mSrc}
-          alt={alt}
-          aspectRatio={hasDistinctMobile ? undefined : '4/1'}
-          aspectRatioFallback={hasDistinctMobile ? '4/5' : '4/1'}
-          backgroundColor={hasDistinctMobile ? undefined : '#E2F4EF'}
-          objectFit="contain"
+          alt={banner.title || alt}
+          aspectRatio="2048/902"
+          aspectRatioFallback="2048/902"
+          backgroundColor={isDedicatedMobile ? undefined : '#E2F4EF'}
+          objectFit={isDedicatedMobile ? 'cover' : 'contain'}
           priority={priority}
           containerClassName="rounded-xl sm:rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)]"
         />
@@ -78,7 +82,7 @@ export const WebinarBannerArtwork: React.FC<{
         <PreservedBannerImage
           key={`desktop-${dSrc}`}
           src={dSrc}
-          alt={alt}
+          alt={banner.title || alt}
           aspectRatio="45/10"
           aspectRatioFallback="45/10"
           objectFit="contain"
@@ -95,7 +99,7 @@ export const WebinarBannerArtwork: React.FC<{
             <PreservedBannerImage
               key={`resp-desk-${desktopSrc}`}
               src={desktopSrc}
-              alt={alt}
+              alt={banner.title || alt}
               aspectRatio="45/10"
               aspectRatioFallback="45/10"
               objectFit="contain"
@@ -107,9 +111,10 @@ export const WebinarBannerArtwork: React.FC<{
             <PreservedBannerImage
               key={`resp-mob-${mobileSrc}`}
               src={mobileSrc}
-              alt={alt}
-              aspectRatioFallback="4/5"
-              objectFit="contain"
+              alt={banner.title || alt}
+              aspectRatio="2048/902"
+              aspectRatioFallback="2048/902"
+              objectFit="cover"
               priority={priority}
               containerClassName="rounded-xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)]"
             />
@@ -122,12 +127,12 @@ export const WebinarBannerArtwork: React.FC<{
       <PreservedBannerImage
         key={`resp-single-${primarySrc}`}
         src={primarySrc}
-        alt={alt}
+        alt={banner.title || alt}
         aspectRatio="responsive"
         aspectRatioFallback="45/10"
-        objectFit="contain"
+        objectFit={mobileSrc ? 'cover' : 'contain'}
         priority={priority}
-        containerClassName="aspect-[4/1] sm:aspect-[45/10] max-sm:bg-[#E2F4EF]! rounded-xl sm:rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)]"
+        containerClassName="aspect-[2048/902] sm:aspect-[45/10] max-sm:bg-[#E2F4EF]! rounded-xl sm:rounded-2xl overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.06)]"
       />
     );
   };
@@ -186,7 +191,7 @@ export function useWebinarBanners({
   useEffect(() => {
     let active = true;
     api
-      .get('homepage/webinar-banners/')
+      .get('homepage/webinar-banners/', { params: { platform: 'website' } })
       .then((res) => {
         if (!active) return;
         const payload = res.data?.data ?? res.data;
@@ -298,6 +303,26 @@ export function BelowMostSearchedBanners({ banners }: { banners: WebinarBannerDa
   return (
     <section className="w-full bg-white py-5 sm:py-7" aria-label="Promotional banners">
       <div className="mx-auto max-w-[1320px] space-y-4 px-4 sm:space-y-6 sm:px-6 lg:px-8">
+        {banners.map((banner) => (
+          <WebinarBannerArtwork key={banner.id} banner={banner} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function StandalonePromoBanners({
+  banners,
+  ariaLabel = 'Standalone promotional banners',
+}: {
+  banners: WebinarBannerData[];
+  ariaLabel?: string;
+}) {
+  if (banners.length === 0) return null;
+
+  return (
+    <section className="w-full bg-white py-4 sm:py-6" aria-label={ariaLabel}>
+      <div className="mx-auto max-w-[1320px] space-y-4 px-4 sm:space-y-5 sm:px-6 lg:px-8">
         {banners.map((banner) => (
           <WebinarBannerArtwork key={banner.id} banner={banner} />
         ))}

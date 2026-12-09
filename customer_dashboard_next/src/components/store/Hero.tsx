@@ -2,24 +2,29 @@
 
 import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Navigation, Pagination, Autoplay } from 'swiper/modules';
 import { ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
-import { api, getAbsoluteImageUrl } from '../../lib/api';
+import { api } from '../../lib/api';
 import { UniversalBannerRenderer } from './banner/UniversalBannerRenderer';
 import { PreservedBannerImage } from './banner/PreservedBannerImage';
+import { WebinarBannerArtwork, type WebinarBannerData } from './WebinarEventsBanner';
 
 import 'swiper/css';
 import 'swiper/css/pagination';
 
 interface SlideData {
   id: string;
+  title?: string;
   heading: string;
   subheading: string;
   cta_text: string;
   cta_link: string;
   desktop_image_url: string | null;
   mobile_image_url: string | null;
+  display_mode?: 'carousel' | 'standalone';
+  standalone_placement?: 'hero' | 'promotional' | 'below_most_searched';
   visual_layout?: any;
 }
 
@@ -38,9 +43,10 @@ interface PromoBannerData {
 interface HeroProps {
   initialSlides?: SlideData[];
   initialPromoBanner?: PromoBannerData | null;
+  standaloneHeroPromos?: WebinarBannerData[];
 }
 
-const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner }) => {
+const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner, standaloneHeroPromos = [] }) => {
   const [slides, setSlides] = useState<SlideData[]>(initialSlides || []);
   const [promoBanner, setPromoBanner] = useState<PromoBannerData | null>(initialPromoBanner || null);
 
@@ -66,7 +72,7 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner }) => {
       .catch(() => { });
 
     if (initialSlides && initialSlides.length > 0) return;
-    api.get('homepage/hero/')
+    api.get('homepage/hero/', { params: { platform: 'website' } })
       .then(res => {
         const data = res.data?.data ?? res.data?.results ?? res.data ?? [];
         if (Array.isArray(data)) {
@@ -76,8 +82,19 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner }) => {
       .catch(() => { });
   }, [initialSlides]);
 
-  // Provide static fallbacks if backend configuration is empty
-  const displaySlides = slides.length > 0 ? slides : [
+  // Separate Carousel Hero Slides vs Standalone Hero Banners
+  const carouselSlides = slides.filter((s) => s.display_mode !== 'standalone');
+  const standaloneHeroSlides = slides.filter(
+    (s) => s.display_mode === 'standalone' && (!s.standalone_placement || s.standalone_placement === 'hero')
+  );
+
+  // Provide static fallbacks only if both backend carousel and standalone hero slides are empty
+  const hasAnyStandaloneHero = standaloneHeroSlides.length > 0 || standaloneHeroPromos.length > 0;
+  const displaySlides = carouselSlides.length > 0
+    ? carouselSlides
+    : hasAnyStandaloneHero
+    ? []
+    : [
     {
       id: 'fallback-1',
       heading: 'Precision Performance Perfection',
@@ -121,7 +138,7 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner }) => {
 
   return (
     <div className="relative w-full bg-transparent pt-[112px] sm:pt-[118px] lg:pt-[148px] px-3 sm:px-6 lg:px-8 pb-1">
-      <div className="max-w-[1320px] mx-auto w-full overflow-hidden rounded-2xl md:rounded-[20px] shadow-xs md:shadow-[0_4px_24px_rgba(0,0,0,0.06)] border border-[#E2E8F0] bg-white">
+      <div className="relative max-w-[1320px] mx-auto w-full overflow-hidden rounded-2xl md:rounded-[20px] shadow-xs md:shadow-[0_4px_24px_rgba(0,0,0,0.06)] border border-[#E2E8F0] bg-white">
         {/* Optional Top Announcement / Promo Header Strip */}
         {promoBanner && promoBanner.is_active && (
           promoBanner.visual_layout?.enabled && promoBanner.visual_layout?.elements?.length > 0 ? (
@@ -151,7 +168,8 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner }) => {
             )
           ) : null
         )}
-        {/* Swiper Slider */}
+        {/* Swiper Carousel Slider (carousel banners only) */}
+        {displaySlides.length > 0 && (
         <Swiper
           modules={[Navigation, Pagination, Autoplay]}
           navigation={{
@@ -166,30 +184,23 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner }) => {
             delay: 5000,
             disableOnInteraction: false,
           }}
-          loop={true}
+          loop={displaySlides.length > 1}
           className="w-full relative"
         >
           {displaySlides.map((slide, idx) => {
             const isSecondSlide = idx === 1;
-            return (
-              <SwiperSlide key={slide.id}>
-                {slide.visual_layout?.enabled && slide.visual_layout?.elements?.length > 0 ? (
-                  <UniversalBannerRenderer
-                    layout={slide.visual_layout}
-                    priority={idx === 0}
-                    aspectRatio="3.15/1"
-                    className="max-h-[420px]"
-                  />
-                ) : (
-                  <PreservedBannerImage
-                    src={slide.desktop_image_url || '/images/hero_ecommerce.png'}
-                    mobileSrc={slide.mobile_image_url}
-                    alt={slide.heading || 'FAAZO Hero Slide'}
-                    aspectRatio="responsive"
-                    priority={idx === 0}
-                    objectFit="cover"
-                    containerClassName="w-full aspect-[2.2/1] sm:aspect-[2.7/1] md:aspect-[2.95/1] lg:aspect-[3.15/1] max-h-[420px] bg-slate-50"
-                  >
+            const slideDest = (slide.cta_link || '').trim();
+            const isCleanArtworkClickable = Boolean(!slide.cta_text?.trim() && slideDest && slideDest !== '#');
+            const slideVisual = (
+              <PreservedBannerImage
+                src={slide.desktop_image_url || '/images/hero_ecommerce.png'}
+                mobileSrc={slide.mobile_image_url}
+                alt={slide.heading || slide.title || 'FAAZO Hero Slide'}
+                aspectRatio="responsive"
+                priority={idx === 0}
+                objectFit="cover"
+                containerClassName="w-full aspect-[2048/902] sm:aspect-[2.7/1] md:aspect-[2.95/1] lg:aspect-[3.15/1] max-h-[420px] bg-slate-50"
+              >
                     {/* Responsive Content Overlay (Mobile, Tablet & Desktop) - Rendered only when content exists */}
                     {(slide.heading || slide.subheading || slide.cta_text) && (
                       <div className="absolute inset-0 z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 md:px-12 lg:px-16 flex flex-col justify-between pt-5 pb-8 sm:pt-6 sm:pb-9 md:pt-8 md:pb-8 lg:pt-9 lg:pb-9 pointer-events-none">
@@ -240,7 +251,30 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner }) => {
                         )}
                       </div>
                     )}
-                  </PreservedBannerImage>
+              </PreservedBannerImage>
+            );
+
+            return (
+              <SwiperSlide key={slide.id}>
+                {slide.visual_layout?.enabled && slide.visual_layout?.elements?.length > 0 ? (
+                  <UniversalBannerRenderer
+                    layout={slide.visual_layout}
+                    priority={idx === 0}
+                    aspectRatio="3.15/1"
+                    className="max-h-[420px]"
+                  />
+                ) : isCleanArtworkClickable ? (
+                  /^https?:\/\//i.test(slideDest) ? (
+                    <a href={slideDest} target="_blank" rel="noopener noreferrer" className="block w-full">
+                      {slideVisual}
+                    </a>
+                  ) : (
+                    <Link href={slideDest} className="block w-full">
+                      {slideVisual}
+                    </Link>
+                  )
+                ) : (
+                  slideVisual
                 )}
               </SwiperSlide>
             );
@@ -265,7 +299,90 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner }) => {
         <div className="absolute bottom-2.5 left-0 right-0 z-20 flex justify-center pointer-events-none">
           <div className="hero-swiper-pagination flex justify-center items-center gap-1.5 pointer-events-auto" />
         </div>
+        </>
+        )}
       </div>
+
+      {/* Standalone Hero Banners (independent, non-rotating) */}
+      {(standaloneHeroSlides.length > 0 || standaloneHeroPromos.length > 0) && (
+        <div className="max-w-[1320px] mx-auto w-full mt-3 space-y-3">
+          {standaloneHeroSlides.map((slide) => {
+            const slideDest = (slide.cta_link || '').trim();
+            const isCleanArtworkClickable = Boolean(!slide.cta_text?.trim() && slideDest && slideDest !== '#');
+            const cardVisual = (
+              <PreservedBannerImage
+                src={slide.desktop_image_url || '/images/hero_ecommerce.png'}
+                mobileSrc={slide.mobile_image_url}
+                alt={slide.heading || slide.title || 'FAAZO Promotional Banner'}
+                aspectRatio="responsive"
+                objectFit="cover"
+                containerClassName="w-full aspect-[2048/902] sm:aspect-[2.7/1] md:aspect-[2.95/1] lg:aspect-[3.15/1] max-h-[420px] bg-slate-50"
+              >
+                {(slide.heading || slide.subheading || slide.cta_text) && (
+                  <div className="absolute inset-0 z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 md:px-12 lg:px-16 flex flex-col justify-between pt-5 pb-8 sm:pt-6 sm:pb-9 md:pt-8 md:pb-8 lg:pt-9 lg:pb-9 pointer-events-none">
+                    <div className="text-left select-none pointer-events-auto max-w-[280px] sm:max-w-[380px] md:max-w-[480px] lg:max-w-[560px]">
+                      {slide.heading?.trim() && (
+                        <h2 className="text-[20px] sm:text-[26px] md:text-[32px] lg:text-[36px] font-black text-slate-800 tracking-tight leading-[1.12] mb-1.5 md:mb-2 font-display text-left">
+                          {slide.heading}
+                        </h2>
+                      )}
+                      {slide.subheading && (
+                        <p className="text-[12px] sm:text-[13px] md:text-sm text-slate-600 font-medium mb-2.5 md:mb-3 line-clamp-2 max-w-xs md:max-w-md">
+                          {slide.subheading}
+                        </p>
+                      )}
+                    </div>
+                    {slide.cta_text && (
+                      <div className="flex justify-start pointer-events-auto mt-auto pb-1 sm:pb-0">
+                        <a
+                          href={slide.cta_link || '#products'}
+                          className="group inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-5 sm:py-2 rounded-full bg-white/95 hover:bg-[#005F63] text-[#005F63] hover:text-white text-[11px] sm:text-xs md:text-sm font-extrabold shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-white/80 transition-all duration-300 cursor-pointer tracking-wide"
+                        >
+                          <span>{slide.cta_text}</span>
+                          <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </PreservedBannerImage>
+            );
+
+            return (
+              <div
+                key={`standalone-hero-${slide.id}`}
+                className="w-full overflow-hidden rounded-2xl md:rounded-[20px] shadow-xs md:shadow-[0_4px_24px_rgba(0,0,0,0.06)] border border-[#E2E8F0] bg-white"
+              >
+                {slide.visual_layout?.enabled && slide.visual_layout?.elements?.length > 0 ? (
+                  <UniversalBannerRenderer
+                    layout={slide.visual_layout}
+                    aspectRatio="3.15/1"
+                    className="max-h-[420px]"
+                  />
+                ) : isCleanArtworkClickable ? (
+                  /^https?:\/\//i.test(slideDest) ? (
+                    <a href={slideDest} target="_blank" rel="noopener noreferrer" className="block w-full">
+                      {cardVisual}
+                    </a>
+                  ) : (
+                    <Link href={slideDest} className="block w-full">
+                      {cardVisual}
+                    </Link>
+                  )
+                ) : (
+                  cardVisual
+                )}
+              </div>
+            );
+          })}
+
+          {standaloneHeroPromos.map((promo) => (
+            <div key={`standalone-hero-promo-${promo.id}`} className="w-full">
+              <WebinarBannerArtwork banner={promo} />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

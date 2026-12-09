@@ -87,3 +87,27 @@ class OrderSerializer(serializers.ModelSerializer):
         if hasattr(obj, 'payment') and obj.payment:
             return obj.payment.status
         return "pending"
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Do not show an order as "shipped" when its Shiprocket shipment has only
+        # been created / pickup scheduled and has not actually been picked up yet.
+        if data.get("status") == OrderStatus.SHIPPED:
+            shipments = [
+                s for s in instance.shipments.all()
+                if getattr(s, "shipment_status", None) != "cancelled"
+            ]
+            if shipments:
+                actually_shipped_states = {
+                    "picked_up",
+                    "reached_hub",
+                    "in_transit",
+                    "out_for_delivery",
+                    "delivered",
+                }
+                if not any(
+                    getattr(s, "shipment_status", None) in actually_shipped_states
+                    for s in shipments
+                ):
+                    data["status"] = OrderStatus.PROCESSING
+        return data
