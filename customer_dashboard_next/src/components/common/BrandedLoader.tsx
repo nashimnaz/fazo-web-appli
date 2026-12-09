@@ -6,33 +6,6 @@ interface BrandedLoaderProps {
   className?: string;
 }
 
-const DESKTOP_CORNERS = [
-  {
-    key: 'tl',
-    className: 'top-0 left-0',
-    backgroundPosition: 'left top',
-    mask: 'radial-gradient(ellipse 92% 90% at 0% 0%, rgba(0,0,0,1) 52%, rgba(0,0,0,0.45) 74%, transparent 98%)',
-  },
-  {
-    key: 'tr',
-    className: 'top-0 right-0',
-    backgroundPosition: 'right top',
-    mask: 'radial-gradient(ellipse 92% 90% at 100% 0%, rgba(0,0,0,1) 52%, rgba(0,0,0,0.45) 74%, transparent 98%)',
-  },
-  {
-    key: 'bl',
-    className: 'bottom-0 left-0',
-    backgroundPosition: 'left bottom',
-    mask: 'radial-gradient(ellipse 92% 90% at 0% 100%, rgba(0,0,0,1) 52%, rgba(0,0,0,0.45) 74%, transparent 98%)',
-  },
-  {
-    key: 'br',
-    className: 'bottom-0 right-0',
-    backgroundPosition: 'right bottom',
-    mask: 'radial-gradient(ellipse 92% 90% at 100% 100%, rgba(0,0,0,1) 52%, rgba(0,0,0,0.45) 74%, transparent 98%)',
-  },
-] as const;
-
 export const BrandedLoader: React.FC<BrandedLoaderProps> = ({
   tagline = 'Everything you love, delivered.',
   fadingOut = false,
@@ -52,7 +25,7 @@ export const BrandedLoader: React.FC<BrandedLoaderProps> = ({
         paddingBottom: 'env(safe-area-inset-bottom)',
       }}
     >
-      {/* Mobile / Portrait: full-bleed attached illustration */}
+      {/* Mobile / Portrait: full-bleed clinical illustration */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/images/loading-bg.jpg"
@@ -63,32 +36,16 @@ export const BrandedLoader: React.FC<BrandedLoaderProps> = ({
         className="md:hidden absolute inset-0 h-full w-full object-cover object-center pointer-events-none faazo-bg-settle"
       />
 
-      {/* Desktop / Wide Screens: radial-feathered corner strips from exact loading-bg.jpg so illustrations frame the screen without distortion */}
-      <div
+      {/* Desktop / Wide Screens: full-bleed 16:9 clinical illustration */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/images/loading-bg-desktop.jpg"
+        alt=""
         aria-hidden="true"
-        className="hidden md:block absolute inset-0 pointer-events-none faazo-bg-settle"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 50%, #F5FBFB 38%, #EDF8F8 82%, #E6F5F5 100%)',
-        }}
-      >
-        {DESKTOP_CORNERS.map((corner) => (
-          <div
-            key={corner.key}
-            className={`absolute ${corner.className} pointer-events-none`}
-            style={{
-              width: 'clamp(200px, 21vw, 340px)',
-              height: 'clamp(260px, 49vh, 520px)',
-              backgroundImage: "url('/images/loading-bg.jpg')",
-              backgroundRepeat: 'no-repeat',
-              backgroundSize: '205% auto',
-              backgroundPosition: corner.backgroundPosition,
-              WebkitMaskImage: corner.mask,
-              maskImage: corner.mask,
-            }}
-          />
-        ))}
-      </div>
+        loading="eager"
+        decoding="async"
+        className="hidden md:block absolute inset-0 h-full w-full object-cover object-center pointer-events-none faazo-bg-settle"
+      />
 
       {/* Centered Animated FAAZO Logo + Lettering, Progress Line, Description & Dots */}
       <div className="relative z-10 flex max-w-[320px] flex-col items-center justify-center px-6 text-center">
