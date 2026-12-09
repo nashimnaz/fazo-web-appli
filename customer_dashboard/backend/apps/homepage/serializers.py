@@ -1827,7 +1827,7 @@ class WebinarBannerReadSerializer(serializers.ModelSerializer):
         ]
 
     def get_desktop_image_url(self, obj):
-        if obj.desktop_image.name == "bundled/faazo-clinical-equipment-banner.webp":
+        if obj.desktop_image and obj.desktop_image.name == "bundled/faazo-clinical-equipment-banner.webp":
             return "/images/faazo-clinical-equipment-banner.webp"
         return abs_image_url(self.context.get("request"), obj.desktop_image)
 
@@ -1886,7 +1886,7 @@ class WebinarBannerWriteSerializer(serializers.ModelSerializer):
         return attrs
 
     def get_desktop_image_url(self, obj):
-        if obj.desktop_image.name == "bundled/faazo-clinical-equipment-banner.webp":
+        if obj.desktop_image and obj.desktop_image.name == "bundled/faazo-clinical-equipment-banner.webp":
             return "/images/faazo-clinical-equipment-banner.webp"
         return abs_image_url(self.context.get("request"), obj.desktop_image)
 

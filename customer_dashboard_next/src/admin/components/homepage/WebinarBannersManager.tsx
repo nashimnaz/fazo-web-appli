@@ -93,8 +93,19 @@ export default function WebinarBannersManager() {
       } else {
         setBanners([]);
       }
-    } catch {
-      showToast({ variant: 'error', title: 'Failed to load Webinars & Events banners' });
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const detail =
+        err?.response?.data?.message ||
+        err?.response?.data?.detail ||
+        err?.message ||
+        'Network or server error';
+      console.error('Failed to load Webinars & Events banners:', status, err?.response?.data || err);
+      showToast({
+        variant: 'error',
+        title: 'Failed to load Webinars & Events banners',
+        message: status ? `HTTP ${status}: ${detail}` : String(detail),
+      });
     } finally {
       setLoading(false);
     }
