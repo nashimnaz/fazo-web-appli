@@ -6,9 +6,9 @@ import { AuthContext } from '@/contexts/AuthContext';
 import BrandedLoader from './BrandedLoader';
 
 const SESSION_SPLASH_KEY = 'faazo_initial_splash_shown';
-const MIN_DISPLAY_MS = 420;
-const MAX_WAIT_MS = 1200;
-const FADE_DURATION_MS = 300;
+const MIN_DISPLAY_MS = 5500;
+const MAX_WAIT_MS = 6000;
+const FADE_DURATION_MS = 400;
 
 export const InitialWebsiteLoader: React.FC = () => {
   const pathname = usePathname();
