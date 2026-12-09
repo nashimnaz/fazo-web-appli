@@ -90,7 +90,7 @@ export const CampaignReportModal: React.FC<CampaignReportModalProps> = ({
       isOpen={Boolean(campaignId)}
       onClose={onClose}
       title={camp ? `Delivery Report: ${camp.name}` : 'Campaign Delivery Report'}
-      size="2xl"
+      size="xl"
       footer={
         <>
           <button
