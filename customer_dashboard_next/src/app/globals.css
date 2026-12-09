@@ -162,25 +162,19 @@ h6 {
   animation: progressLoad 2.1s forwards cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-@keyframes faazoBgSettle {
+@keyframes faazoBgFadeIn {
   0% {
-    opacity: 0.72;
-    transform: scale(1.04);
+    opacity: 0;
   }
   100% {
     opacity: 1;
-    transform: scale(1);
   }
 }
 
-@keyframes faazoLogoEnter {
+@keyframes faazoLogoAppear {
   0% {
     opacity: 0;
-    transform: translateY(20px) scale(0.88);
-  }
-  70% {
-    opacity: 1;
-    transform: translateY(-2px) scale(1.02);
+    transform: translateY(10px) scale(0.97);
   }
   100% {
     opacity: 1;
@@ -188,111 +182,75 @@ h6 {
   }
 }
 
-@keyframes faazoLogoBreathe {
-  0%, 100% {
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    transform: translateY(-3.5px) scale(1.032);
-  }
-}
-
-@keyframes faazoLogoShimmer {
-  0% {
-    transform: translateX(-160%) skewX(-22deg);
-  }
-  42%, 100% {
-    transform: translateX(280%) skewX(-22deg);
-  }
-}
-
-@keyframes faazoBarReveal {
+@keyframes faazoIndicatorAppear {
   0% {
     opacity: 0;
-    transform: scaleX(0.6);
-  }
-  100% {
-    opacity: 1;
-    transform: scaleX(1);
-  }
-}
-
-@keyframes faazoProgressFill {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(0%);
-  }
-}
-
-@keyframes faazoTaglineEnter {
-  0% {
-    opacity: 0;
-    transform: translateY(14px);
-    letter-spacing: 0.14em;
+    transform: translateY(6px);
   }
   100% {
     opacity: 1;
     transform: translateY(0);
-    letter-spacing: 0.03em;
   }
 }
 
-@keyframes faazoTaglineBreathe {
-  0%, 100% {
-    opacity: 0.74;
+@keyframes faazoHairlineSweep {
+  0% {
+    transform: translateX(-100%);
   }
   50% {
-    opacity: 1;
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(100%);
   }
 }
 
 @keyframes faazoDotPulse {
   0%, 80%, 100% {
-    opacity: 0.3;
-    transform: scale(0.8);
+    opacity: 0.28;
+    transform: scale(0.84);
   }
   40% {
-    opacity: 1;
-    transform: scale(1.18);
+    opacity: 0.95;
+    transform: scale(1.12);
   }
 }
 
-.faazo-bg-settle {
-  animation: faazoBgSettle 1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.faazo-bg-fade {
+  animation: faazoBgFadeIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.faazo-logo-enter {
-  animation: faazoLogoEnter 0.68s cubic-bezier(0.22, 1, 0.36, 1) both;
+.faazo-logo-appear {
+  animation: faazoLogoAppear 420ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
 }
 
-.faazo-logo-breathe {
-  animation: faazoLogoBreathe 2.6s ease-in-out 0.75s infinite;
+.faazo-indicator-appear {
+  animation: faazoIndicatorAppear 360ms cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
 }
 
-.faazo-logo-shimmer {
-  animation: faazoLogoShimmer 2.8s ease-in-out 0.9s infinite;
-}
-
-.faazo-bar-reveal {
-  animation: faazoBarReveal 0.42s ease-out 0.26s both;
-}
-
-.faazo-progress-fill {
-  animation: faazoProgressFill 5.1s cubic-bezier(0.4, 0, 0.2, 1) 0.26s forwards;
-}
-
-.faazo-tagline-enter {
-  animation: faazoTaglineEnter 0.68s cubic-bezier(0.16, 1, 0.3, 1) 0.42s both;
-}
-
-.faazo-tagline-breathe {
-  animation: faazoTaglineBreathe 2.2s ease-in-out 1.15s infinite;
+.faazo-hairline-sweep {
+  animation: faazoHairlineSweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) 260ms infinite;
 }
 
 .faazo-dot-pulse {
-  animation: faazoDotPulse 1.2s ease-in-out infinite;
+  animation: faazoDotPulse 1.25s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faazo-bg-fade,
+  .faazo-logo-appear,
+  .faazo-indicator-appear {
+    animation-duration: 150ms !important;
+    animation-delay: 0ms !important;
+    transform: none !important;
+  }
+
+  .faazo-hairline-sweep,
+  .faazo-dot-pulse {
+    animation: none !important;
+    opacity: 0.75 !important;
+    transform: none !important;
+  }
 }
 
 /* Hide top bar on mobile and tablet screens (< 1024px) */
