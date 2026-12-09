@@ -569,8 +569,14 @@ export default function WebinarBannersManager() {
 
                   <span className="text-xs font-medium text-slate-700">
                     {banner.title ? `${banner.title} · ` : ''}
-                    {banner.placement === 'below'
+                    {banner.placement === 'after_daily_offers'
+                      ? 'After Daily Offers'
+                      : banner.placement === 'after_brands'
+                      ? 'After Shop by Brands'
+                      : banner.placement === 'below'
                       ? 'Below Most Searched'
+                      : banner.placement === 'before_footer'
+                      ? 'Near Bottom (Before Footer)'
                       : banner.placement === 'hero'
                       ? 'Homepage Hero'
                       : 'Promotional Section'}
@@ -775,7 +781,12 @@ export default function WebinarBannersManager() {
                     <option value="carousel">Promotional Section (After New Arrivals)</option>
                     <option value="below">Below Most Searched Products</option>
                     {form.display_mode === 'standalone' && (
-                      <option value="hero">Homepage Hero Area</option>
+                      <>
+                        <option value="hero">Homepage Hero Area</option>
+                        <option value="after_daily_offers">After Daily Offers</option>
+                        <option value="after_brands">After Shop by Brands</option>
+                        <option value="before_footer">Near Bottom (After Recommended)</option>
+                      </>
                     )}
                   </select>
                 </label>

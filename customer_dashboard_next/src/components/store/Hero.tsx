@@ -12,6 +12,7 @@ import { PreservedBannerImage } from './banner/PreservedBannerImage';
 import { WebinarBannerArtwork, type WebinarBannerData } from './WebinarEventsBanner';
 
 import 'swiper/css';
+import 'swiper/css/navigation';
 import 'swiper/css/pagination';
 
 interface SlideData {
@@ -49,6 +50,9 @@ interface HeroProps {
 const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner, standaloneHeroPromos = [] }) => {
   const [slides, setSlides] = useState<SlideData[]>(initialSlides || []);
   const [promoBanner, setPromoBanner] = useState<PromoBannerData | null>(initialPromoBanner || null);
+  const [prevEl, setPrevEl] = useState<HTMLButtonElement | null>(null);
+  const [nextEl, setNextEl] = useState<HTMLButtonElement | null>(null);
+  const [paginationEl, setPaginationEl] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     // Fetch promo banner from API
@@ -172,19 +176,38 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner, standalo
         {displaySlides.length > 0 && (
         <>
         <Swiper
+          key={`hero-swiper-${displaySlides.map((s) => s.id).join('-')}`}
           modules={[Navigation, Pagination, Autoplay]}
           navigation={{
-            prevEl: '.hero-swiper-prev',
-            nextEl: '.hero-swiper-next',
+            prevEl,
+            nextEl,
           }}
           pagination={{
             clickable: true,
-            el: '.hero-swiper-pagination',
+            el: paginationEl,
           }}
-          autoplay={{
-            delay: 5000,
-            disableOnInteraction: false,
+          onBeforeInit={(swiper) => {
+            if (swiper.params.navigation && typeof swiper.params.navigation !== 'boolean') {
+              swiper.params.navigation.prevEl = prevEl;
+              swiper.params.navigation.nextEl = nextEl;
+            }
+            if (swiper.params.pagination && typeof swiper.params.pagination !== 'boolean') {
+              swiper.params.pagination.el = paginationEl;
+            }
           }}
+          slidesPerView={1}
+          spaceBetween={0}
+          speed={600}
+          watchOverflow={false}
+          autoplay={
+            displaySlides.length > 1
+              ? {
+                  delay: 5000,
+                  disableOnInteraction: false,
+                  pauseOnMouseEnter: true,
+                }
+              : false
+          }
           loop={displaySlides.length > 1}
           className="w-full relative"
         >
@@ -282,24 +305,34 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner, standalo
           })}
 
           {/* Circular Slider Navigation Controls - Dentalkart Style */}
-          <button
-            className="hero-swiper-prev absolute left-2 sm:left-3 md:left-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 md:w-9 md:h-9 rounded-full border border-slate-200/80 bg-white/95 backdrop-blur-xs flex items-center justify-center text-slate-700 hover:bg-[#005F63] hover:text-white hover:border-[#005F63] transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer"
-            aria-label="Previous slide"
-          >
-            <ChevronLeft className="w-4 h-4 md:w-4.5 md:h-4.5 stroke-[2.2]" />
-          </button>
-          <button
-            className="hero-swiper-next absolute right-2 sm:right-3 md:right-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 md:w-9 md:h-9 rounded-full border border-slate-200/80 bg-white/95 backdrop-blur-xs flex items-center justify-center text-slate-700 hover:bg-[#005F63] hover:text-white hover:border-[#005F63] transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer"
-            aria-label="Next slide"
-          >
-            <ChevronRight className="w-4 h-4 md:w-4.5 md:h-4.5 stroke-[2.2]" />
-          </button>
+          {displaySlides.length > 1 && (
+            <>
+              <button
+                ref={setPrevEl}
+                type="button"
+                className="hero-swiper-prev absolute left-2 sm:left-3 md:left-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 md:w-9 md:h-9 rounded-full border border-slate-200/80 bg-white/95 backdrop-blur-xs flex items-center justify-center text-slate-700 hover:bg-[#005F63] hover:text-white hover:border-[#005F63] transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer"
+                aria-label="Previous slide"
+              >
+                <ChevronLeft className="w-4 h-4 md:w-4.5 md:h-4.5 stroke-[2.2]" />
+              </button>
+              <button
+                ref={setNextEl}
+                type="button"
+                className="hero-swiper-next absolute right-2 sm:right-3 md:right-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 md:w-9 md:h-9 rounded-full border border-slate-200/80 bg-white/95 backdrop-blur-xs flex items-center justify-center text-slate-700 hover:bg-[#005F63] hover:text-white hover:border-[#005F63] transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer"
+                aria-label="Next slide"
+              >
+                <ChevronRight className="w-4 h-4 md:w-4.5 md:h-4.5 stroke-[2.2]" />
+              </button>
+            </>
+          )}
         </Swiper>
 
         {/* Pagination bullets */}
-        <div className="absolute bottom-2.5 left-0 right-0 z-20 flex justify-center pointer-events-none">
-          <div className="hero-swiper-pagination flex justify-center items-center gap-1.5 pointer-events-auto" />
-        </div>
+        {displaySlides.length > 1 && (
+          <div className="absolute bottom-2.5 left-0 right-0 z-20 flex justify-center pointer-events-none">
+            <div ref={setPaginationEl} className="hero-swiper-pagination flex justify-center items-center gap-1.5 pointer-events-auto" />
+          </div>
+        )}
         </>
         )}
       </div>

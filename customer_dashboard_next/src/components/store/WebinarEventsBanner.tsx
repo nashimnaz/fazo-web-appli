@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Navigation, Pagination, Autoplay } from 'swiper/modules';
@@ -19,7 +19,7 @@ export interface WebinarBannerData {
   mobile_image_url?: string | null;
   destination_url?: string | null;
   display_mode?: 'carousel' | 'standalone';
-  placement?: 'carousel' | 'below' | 'hero';
+  placement?: 'carousel' | 'after_daily_offers' | 'after_brands' | 'below' | 'before_footer' | 'hero';
   target_platform?: 'both' | 'website' | 'app';
   status?: 'draft' | 'published';
   is_active?: boolean;
@@ -228,9 +228,9 @@ export function useWebinarBanners({
 }
 
 export default function WebinarEventsBanner({ banners }: { banners: WebinarBannerData[] }) {
-  const prevRef = useRef<HTMLButtonElement>(null);
-  const nextRef = useRef<HTMLButtonElement>(null);
-
+  const [prevEl, setPrevEl] = useState<HTMLButtonElement | null>(null);
+  const [nextEl, setNextEl] = useState<HTMLButtonElement | null>(null);
+  const [paginationEl, setPaginationEl] = useState<HTMLDivElement | null>(null);
 
   if (banners.length === 0) {
     return null;
@@ -247,26 +247,35 @@ export default function WebinarEventsBanner({ banners }: { banners: WebinarBanne
         ) : (
           <div className="relative group">
             <Swiper
+              key={`webinar-swiper-${banners.map((b) => b.id).join('-')}`}
               modules={[Navigation, Pagination, Autoplay]}
               navigation={{
-                prevEl: prevRef.current,
-                nextEl: nextRef.current,
+                prevEl,
+                nextEl,
               }}
-              pagination={{ clickable: true }}
+              pagination={{
+                clickable: true,
+                el: paginationEl,
+              }}
               onBeforeInit={(swiper) => {
                 if (swiper.params.navigation && typeof swiper.params.navigation !== 'boolean') {
-                  swiper.params.navigation.prevEl = prevRef.current;
-                  swiper.params.navigation.nextEl = nextRef.current;
+                  swiper.params.navigation.prevEl = prevEl;
+                  swiper.params.navigation.nextEl = nextEl;
+                }
+                if (swiper.params.pagination && typeof swiper.params.pagination !== 'boolean') {
+                  swiper.params.pagination.el = paginationEl;
                 }
               }}
               autoplay={{
-                delay: 5500,
+                delay: 4800,
                 disableOnInteraction: false,
                 pauseOnMouseEnter: true,
               }}
-              loop
+              loop={banners.length > 1}
               slidesPerView={1}
-              spaceBetween={16}
+              spaceBetween={0}
+              speed={550}
+              watchOverflow={false}
               className="rounded-xl sm:rounded-2xl overflow-hidden"
             >
               {banners.map((banner) => (
@@ -277,19 +286,25 @@ export default function WebinarEventsBanner({ banners }: { banners: WebinarBanne
             </Swiper>
 
             <button
-              ref={prevRef}
-              className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-              aria-label="Previous webinar banner"
+              ref={setPrevEl}
+              type="button"
+              className="flex absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/95 hover:bg-[#005F63] text-slate-800 hover:text-white border border-slate-200/80 shadow-md items-center justify-center opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-all cursor-pointer"
+              aria-label="Previous promotional banner"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
             <button
-              ref={nextRef}
-              className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-              aria-label="Next webinar banner"
+              ref={setNextEl}
+              type="button"
+              className="flex absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/95 hover:bg-[#005F63] text-slate-800 hover:text-white border border-slate-200/80 shadow-md items-center justify-center opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-all cursor-pointer"
+              aria-label="Next promotional banner"
             >
-              <ChevronRight className="w-5 h-5" />
+              <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
+
+            <div className="mt-2.5 flex justify-center">
+              <div ref={setPaginationEl} className="flex items-center justify-center gap-1.5" />
+            </div>
           </div>
         )}
       </div>

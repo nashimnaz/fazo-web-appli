@@ -117,23 +117,40 @@ export default function HomeClient({
       sort_order: s.sort_order ?? 0,
     }));
 
-  // Respect display_mode strictly: carousel banners go to carousel; standalone banners render independently
+  // Respect display_mode strictly:
+  // - Carousel banners rotate slide-by-slide inside a single slider slot
+  // - Standalone banners render individually across distinct areas of the homepage
   const standaloneHeroPromos = webinarBanners.filter(
     (b) => b.display_mode === 'standalone' && b.placement === 'hero'
   );
+  const afterDailyOffersBanners = webinarBanners.filter(
+    (b) => b.display_mode === 'standalone' && b.placement === 'after_daily_offers'
+  );
   const carouselBanners = webinarBanners.filter(
-    (banner) => banner.display_mode !== 'standalone' && banner.placement !== 'below' && banner.placement !== 'hero'
+    (banner) =>
+      banner.display_mode !== 'standalone' &&
+      banner.placement !== 'below' &&
+      banner.placement !== 'hero'
   );
   const standalonePromotionalBanners = [
     ...webinarBanners.filter(
-      (b) => b.display_mode === 'standalone' && b.placement !== 'below' && b.placement !== 'hero'
+      (b) => b.display_mode === 'standalone' && (!b.placement || b.placement === 'carousel')
     ),
     ...heroStandalonePromotional,
   ];
+  const afterBrandsBanners = webinarBanners.filter(
+    (b) => b.display_mode === 'standalone' && b.placement === 'after_brands'
+  );
+  const belowCarouselBanners = webinarBanners.filter(
+    (b) => b.display_mode !== 'standalone' && b.placement === 'below'
+  );
   const belowMostSearchedBanners = [
-    ...webinarBanners.filter((banner) => banner.placement === 'below'),
+    ...webinarBanners.filter((b) => b.display_mode === 'standalone' && b.placement === 'below'),
     ...heroStandaloneBelow,
   ];
+  const beforeFooterBanners = webinarBanners.filter(
+    (b) => b.display_mode === 'standalone' && b.placement === 'before_footer'
+  );
 
   const handleProductClick = (slug: string) => {
     router.push(`/products/${slug}`);
@@ -244,6 +261,7 @@ export default function HomeClient({
         backendLoaded={Boolean(initialMostSearchedProducts)}
         syncedBgColor={trendingBgColor}
       />
+      <WebinarEventsBanner banners={belowCarouselBanners} />
       <BelowMostSearchedBanners banners={belowMostSearchedBanners} />
       {homepageComboSection?.enabled && <HomepageComboDeals combos={homepageComboSection.combos} />}
       <HomepageSpecialOffers offers={homepageOffers} />
@@ -272,6 +290,7 @@ export default function HomeClient({
       <CategoryList onCategoryClick={handleCategoryClick} initialCategories={mappedCategories} />
       <WhyChooseBanner />
       <DailyOffersSection initialOffers={safeDailyOffers} />
+      <StandalonePromoBanners banners={afterDailyOffersBanners} ariaLabel="Featured offer banner" />
       <CustomProductSections sections={customSections} placement="daily-offers" />
       {mostSearchedDisplayOrder <= 0 && renderMostSearchedSection()}
       {trendingDisplayOrder <= 0 && renderTrendingSection()}
@@ -294,6 +313,7 @@ export default function HomeClient({
       <StandalonePromoBanners banners={standalonePromotionalBanners} />
       {trendingDisplayOrder === 1 && renderTrendingSection()}
       <BrandLogos initialBrands={initialBrands} />
+      <StandalonePromoBanners banners={afterBrandsBanners} ariaLabel="Brand showcase banner" />
       <FeaturedCombos
         onComboClick={handleComboClick}
         setCurrentView={handleViewChange}
@@ -320,6 +340,7 @@ export default function HomeClient({
       {trendingDisplayOrder >= 3 && renderTrendingSection()}
       {mostSearchedDisplayOrder >= 3 && renderMostSearchedSection()}
       <CustomProductSections sections={customSections} placement="end" />
+      <StandalonePromoBanners banners={beforeFooterBanners} ariaLabel="Bottom promotional banner" />
       <ProfessionalsChoice />
     </>
   );

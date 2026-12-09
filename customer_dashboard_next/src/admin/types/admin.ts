@@ -935,6 +935,14 @@ export interface WebinarBannerSetting {
   updated_at?: string;
 }
 
+export type WebinarBannerPlacement =
+  | 'carousel'
+  | 'after_daily_offers'
+  | 'after_brands'
+  | 'below'
+  | 'before_footer'
+  | 'hero';
+
 export interface WebinarBannerItem {
   id: string;
   title?: string;
@@ -942,7 +950,7 @@ export interface WebinarBannerItem {
   mobile_image_url: string | null;
   destination_url: string;
   display_mode?: BannerDisplayMode;
-  placement: 'carousel' | 'below' | 'hero';
+  placement: WebinarBannerPlacement;
   target_platform?: BannerTargetPlatform;
   start_date?: string | null;
   end_date?: string | null;

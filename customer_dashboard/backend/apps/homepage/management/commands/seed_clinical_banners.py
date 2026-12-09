@@ -147,11 +147,11 @@ class Command(BaseCommand):
                 "mobile_file": "promo-4-mobile.jpg",
                 "sort_order": 4,
             },
-            # Standalone promotional banners (4 independent banners across placements)
+            # Standalone promotional banners (4 individual banners spread across distinct homepage areas)
             {
                 "title": "Featured Series - Implant & Restorative Collection",
                 "display_mode": BannerDisplayMode.STANDALONE,
-                "placement": "carousel",
+                "placement": "after_daily_offers",
                 "destination_url": "/products",
                 "desktop_file": "promo-5-desktop.jpg",
                 "mobile_file": "promo-5-mobile.jpg",
@@ -160,7 +160,7 @@ class Command(BaseCommand):
             {
                 "title": "Smart 3D Clinic Suite - Scanners & Chairs",
                 "display_mode": BannerDisplayMode.STANDALONE,
-                "placement": "below",
+                "placement": "after_brands",
                 "destination_url": "/products",
                 "desktop_file": "promo-6-desktop.jpg",
                 "mobile_file": "promo-6-mobile.jpg",
@@ -178,7 +178,7 @@ class Command(BaseCommand):
             {
                 "title": "Flash Deal - Class-B Autoclave Pro",
                 "display_mode": BannerDisplayMode.STANDALONE,
-                "placement": "below",
+                "placement": "before_footer",
                 "destination_url": "/offers",
                 "desktop_file": "promo-8-desktop.jpg",
                 "mobile_file": "promo-8-mobile.jpg",

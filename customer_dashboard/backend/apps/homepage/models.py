@@ -2076,8 +2076,11 @@ class WebinarBanner(BaseModel):
     ]
 
     PLACEMENT_CHOICES = [
-        ("carousel", "Promotional Section (Default)"),
+        ("carousel", "Promotional Section (After New Arrivals)"),
+        ("after_daily_offers", "After Daily Offers"),
+        ("after_brands", "After Shop by Brands"),
         ("below", "Below Most Searched Products"),
+        ("before_footer", "Near Bottom (After Recommended)"),
         ("hero", "Homepage Hero Area"),
     ]
 
