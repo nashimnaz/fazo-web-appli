@@ -216,3 +216,10 @@ class Command(BaseCommand):
             banner.save()
             action = "Created" if created else "Updated"
             self.stdout.write(self.style.SUCCESS(f"{action} Promotional Banner: {spec['title']}"))
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Done! Active HeroSlides: {HeroSlide.objects.filter(is_active=True).count()} | "
+                f"Published WebinarBanners: {WebinarBanner.objects.filter(is_active=True, status='published').count()}"
+            )
+        )
