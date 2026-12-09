@@ -573,7 +573,7 @@ const DealerPricingManager: React.FC<DealerPricingManagerProps> = ({
       {deleteTarget && (
         <ConfirmDialog
           isOpen={Boolean(deleteTarget)}
-          onCancel={() => setDeleteTarget(null)}
+          onClose={() => setDeleteTarget(null)}
           onConfirm={() => void handleConfirmDelete()}
           title="Remove Dealer-Specific Price"
           message={`Remove custom price (${fmtCurrency(deleteTarget.dealer_price)}) for ${deleteTarget.product_name}? The dealer will fall back to default dealer pricing or retail price.`}
