@@ -209,6 +209,7 @@ class PushTokenRegisterView(APIView):
         app_version = str(request.data.get("app_version") or "")[:64]
         apns_environment = str(request.data.get("apns_environment") or "").strip().lower()[:16]
 
+        now = timezone.now()
         token_obj, _ = PushDeviceToken.objects.update_or_create(
             token=raw_token,
             defaults={
@@ -220,12 +221,28 @@ class PushTokenRegisterView(APIView):
                 "app_version": app_version,
                 "apns_environment": apns_environment,
                 "is_active": True,
-                "last_seen_at": timezone.now(),
+                "last_seen_at": now,
                 "invalidated_at": None,
                 "invalidated_reason": "",
                 "last_error": "",
             },
         )
+        # Retire superseded legacy raw FCM/APNs tokens on the same device once an Expo token registers
+        if provider == PushProvider.EXPO:
+            stale_qs = PushDeviceToken.objects.filter(
+                user=request.user,
+                platform=platform,
+                provider__in=[PushProvider.FCM, PushProvider.APNS],
+                is_active=True,
+            ).exclude(pk=token_obj.pk)
+            if device_name:
+                stale_qs = stale_qs.filter(device_name=device_name)
+            stale_qs.update(
+                is_active=False,
+                invalidated_at=now,
+                invalidated_reason="SUPERSEDED_BY_EXPO_TOKEN",
+                updated_at=now,
+            )
         return success_response(
             data=PushDeviceTokenSerializer(token_obj).data,
             message="Push device token registered.",
