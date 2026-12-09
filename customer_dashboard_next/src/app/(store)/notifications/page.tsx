@@ -30,10 +30,12 @@ import {
   resolveNotificationHref,
 } from '../../../lib/services/notificationService';
 import { useAuth } from '../../../hooks/useAuth';
+import { useStore } from '../../../contexts/StoreContext';
 
 export default function NotificationCenterPage() {
   const router = useRouter();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const store = useStore();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -161,13 +163,21 @@ export default function NotificationCenterPage() {
     }
   };
 
-  const handleCardClick = async (item: NotificationItem) => {
+  const handleCardClick = (item: NotificationItem) => {
     if (!item.is_read) {
-      await handleMarkRead(item.id);
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+      void notificationService.markAsRead(item.id).catch(() => {});
     }
     const href = resolveNotificationHref(item);
     if (href) {
-      router.push(href);
+      if (/^https?:\/\//i.test(href)) {
+        window.open(href, '_blank', 'noopener,noreferrer');
+      } else {
+        router.push(href);
+      }
     }
   };
 
@@ -214,12 +224,21 @@ export default function NotificationCenterPage() {
           <p className="text-xs text-slate-500 mb-6">
             Please log in to your FAAZO account to view your notifications.
           </p>
-          <Link
-            href="/"
-            className="bg-[#006670] text-white font-bold text-xs px-6 py-3 rounded-xl hover:bg-[#004e56] transition-all"
-          >
-            Return to Homepage
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => store.openLoginModal()}
+              className="bg-[#006670] text-white font-bold text-xs px-6 py-3 rounded-xl hover:bg-[#004e56] transition-all cursor-pointer"
+            >
+              Sign In
+            </button>
+            <Link
+              href="/"
+              className="bg-slate-100 text-slate-700 font-bold text-xs px-6 py-3 rounded-xl hover:bg-slate-200 transition-all"
+            >
+              Return to Homepage
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -394,7 +413,7 @@ export default function NotificationCenterPage() {
               return (
                 <div
                   key={item.id}
-                  onClick={() => void handleCardClick(item)}
+                  onClick={() => handleCardClick(item)}
                   className={`p-5 transition-all flex items-start gap-4 group cursor-pointer ${
                     !item.is_read
                       ? 'bg-teal-50/30 hover:bg-teal-50/60'

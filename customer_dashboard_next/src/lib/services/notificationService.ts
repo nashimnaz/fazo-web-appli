@@ -55,25 +55,90 @@ export function emitNotificationsUpdated() {
   }
 }
 
-export function resolveNotificationHref(item: NotificationItem): string | null {
-  if (item.action_url && typeof item.action_url === 'string' && item.action_url.trim()) {
-    return item.action_url.trim();
+export function normalizeWebsiteNotificationPath(rawUrl?: string | null): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  let path = rawUrl.trim();
+  if (!path) return null;
+
+  if (/^https?:\/\//i.test(path)) {
+    try {
+      const parsed = new URL(path);
+      const isSameOrigin =
+        typeof window !== 'undefined' && parsed.origin === window.location.origin;
+      const isFaazoDomain = /(^|\.)faazo\.(com|cloud|in)$/i.test(parsed.hostname);
+      if (isSameOrigin || isFaazoDomain) {
+        path = `${parsed.pathname}${parsed.search}${parsed.hash}` || '/';
+      } else {
+        return parsed.href;
+      }
+    } catch {
+      return null;
+    }
   }
+
+  if (!path.startsWith('/')) {
+    path = `/${path}`;
+  }
+
+  // Map mobile-app or legacy deep links to existing Next.js website routes
+  if (path === '/special-offers' || path.startsWith('/special-offers?') || path.startsWith('/special-offers/')) {
+    return path.replace(/^\/special-offers/, '/offers');
+  }
+  if (path === '/combos' || path.startsWith('/combos?') || path.startsWith('/combos/')) {
+    return path.replace(/^\/combos/, '/combo-deals');
+  }
+  if (path === '/account' || path.startsWith('/account/') || path === '/settings' || path.startsWith('/settings/')) {
+    return '/profile';
+  }
+  if (path === '/orders/returns' || path.startsWith('/orders/returns/')) {
+    return '/orders';
+  }
+  if (path.startsWith('/support/')) {
+    return '/support';
+  }
+
+  return path;
+}
+
+export function resolveNotificationHref(item: NotificationItem): string | null {
+  const normalizedAction = normalizeWebsiteNotificationPath(item.action_url);
+  if (normalizedAction) {
+    return normalizedAction;
+  }
+
   const meta = item.metadata || {};
   if (meta.order_id) {
     return `/orders/${meta.order_id}`;
   }
   if (meta.return_id) {
-    return '/orders/returns';
+    return '/orders';
   }
   if (meta.ticket_id) {
-    return `/support/${meta.ticket_id}`;
+    return '/support';
   }
   if (meta.product_slug) {
     return `/products/${meta.product_slug}`;
   }
+  if (meta.category_slug) {
+    return `/categories/${meta.category_slug}`;
+  }
   if (item.category === 'ORDERS') {
     return '/orders';
+  }
+  if (item.category === 'SUPPORT') {
+    return '/support';
+  }
+  if (item.category === 'WARRANTY') {
+    return '/warranty';
+  }
+  if (item.category === 'DEALER') {
+    return '/dealer';
+  }
+  if (item.category === 'OFFERS') {
+    return '/offers';
+  }
+  if (item.category === 'AUTHENTICATION') {
+    return '/profile';
   }
   return null;
 }

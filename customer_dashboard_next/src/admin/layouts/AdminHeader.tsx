@@ -99,18 +99,27 @@ const AdminHeader: React.FC = () => {
     }
   };
 
-  const handleNotificationClick = async (n: AdminNotification) => {
-    if (!n.isRead) {
-      const res = await notificationsService.markAsRead(n.id);
-      if (res.success) {
-        setNotifications((prev) => prev.map((item) => (item.id === n.id ? { ...item, isRead: true } : item)));
-        setUnreadNotifCount(Math.max(0, unreadNotifCount - 1));
-      }
-    }
+  const handleNotificationClick = (n: AdminNotification) => {
     setNotifOpen(false);
-    if (n.actionPath) {
-      router.push(n.actionPath);
+    if (!n.isRead) {
+      setNotifications((prev) => prev.map((item) => (item.id === n.id ? { ...item, isRead: true } : item)));
+      setUnreadNotifCount(Math.max(0, unreadNotifCount - 1));
+      void notificationsService.markAsRead(n.id).catch(() => {});
     }
+    const rawPath = (n.actionPath || '').trim();
+    if (!rawPath) {
+      router.push('/admin/notifications');
+      return;
+    }
+    if (rawPath.startsWith('/special-offers')) {
+      router.push(rawPath.replace(/^\/special-offers/, '/offers'));
+      return;
+    }
+    if (/^https?:\/\//i.test(rawPath)) {
+      window.open(rawPath, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    router.push(rawPath.startsWith('/') ? rawPath : `/${rawPath}`);
   };
 
   const handleLogout = async () => {

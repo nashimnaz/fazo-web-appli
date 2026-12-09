@@ -27,6 +27,7 @@ import {
   resolveNotificationHref,
 } from '../../lib/services/notificationService';
 import { useAuth } from '../../hooks/useAuth';
+import { useStore } from '@/contexts/StoreContext';
 
 interface NotificationBellProps {
   onOpenLoginModal?: () => void;
@@ -39,6 +40,8 @@ export default function NotificationBell({
 }: NotificationBellProps = {}) {
   const router = useRouter();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const store = useStore();
+  const triggerLoginModal = onOpenLoginModal || store.openLoginModal;
   const [isOpen, setIsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -61,16 +64,25 @@ export default function NotificationBell({
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const data = await notificationService.getNotifications({ page: 1, page_size: 8 });
-      setNotifications(data.results || []);
-      const count = await notificationService.getUnreadCount();
-      setUnreadCount(count);
-    } catch (err: any) {
-      setErrorMsg(
-        err?.response?.data?.error?.message ||
-          err?.response?.data?.message ||
-          'Unable to load notifications right now.'
-      );
+      const [listRes, countRes] = await Promise.allSettled([
+        notificationService.getNotifications({ page: 1, page_size: 8 }),
+        notificationService.getUnreadCount(),
+      ]);
+
+      if (listRes.status === 'fulfilled') {
+        setNotifications(listRes.value.results || []);
+      } else {
+        const err: any = listRes.reason;
+        setErrorMsg(
+          err?.response?.data?.error?.message ||
+            err?.response?.data?.message ||
+            'Unable to load notifications right now.'
+        );
+      }
+
+      if (countRes.status === 'fulfilled') {
+        setUnreadCount(countRes.value);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -104,8 +116,9 @@ export default function NotificationBell({
   }, [authLoading, isAuthenticated, isOpen, fetchUnreadCount, fetchRecentNotifications]);
 
   const handleToggle = () => {
+    if (authLoading) return;
     if (!isAuthenticated) {
-      onOpenLoginModal?.();
+      triggerLoginModal?.();
       return;
     }
     if (!isOpen) {
@@ -161,14 +174,22 @@ export default function NotificationBell({
     }
   };
 
-  const handleItemClick = async (item: NotificationItem) => {
-    if (!item.is_read) {
-      await handleMarkRead(item.id);
-    }
+  const handleItemClick = (item: NotificationItem) => {
     setIsOpen(false);
+    if (!item.is_read) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+      void notificationService.markAsRead(item.id).catch(() => {});
+    }
     const href = resolveNotificationHref(item);
     if (href) {
-      router.push(href);
+      if (/^https?:\/\//i.test(href)) {
+        window.open(href, '_blank', 'noopener,noreferrer');
+      } else {
+        router.push(href);
+      }
     } else {
       router.push('/notifications');
     }
@@ -206,11 +227,13 @@ export default function NotificationBell({
     <div className="relative" ref={dropdownRef}>
       {variant === 'mobile' ? (
         <button
+          type="button"
           onClick={handleToggle}
           className={`p-1.5 sm:p-2 rounded-full transition-all duration-300 hover:bg-slate-50 cursor-pointer text-slate-700 hover:text-[#006670] relative ${
             isOpen ? 'bg-slate-50 text-[#006670]' : ''
           }`}
           aria-label="Notifications"
+          aria-expanded={isOpen}
         >
           <Bell className="w-[18px] h-[18px] stroke-[1.8]" />
           {unreadCount > 0 && (
@@ -221,9 +244,11 @@ export default function NotificationBell({
         </button>
       ) : (
         <button
+          type="button"
           onClick={handleToggle}
           className="relative flex flex-col items-center justify-center text-slate-800 hover:text-[#006670] transition-colors cursor-pointer"
           aria-label="Notifications"
+          aria-expanded={isOpen}
         >
           <div className="relative">
             <Bell className="w-[20px] h-[20px] stroke-[1.8] mb-0.5" />
@@ -241,9 +266,7 @@ export default function NotificationBell({
 
       {isOpen && (
         <div
-          className={`absolute ${
-            variant === 'mobile' ? 'right-[-40px] sm:right-0' : 'right-0'
-          } mt-2 w-80 md:w-96 bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200`}
+          className="absolute right-0 mt-2 w-[min(320px,calc(100vw-24px))] sm:w-80 md:w-96 bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200"
         >
           {/* Header */}
           <div className="bg-[#006670] p-4 text-white flex items-center justify-between">
@@ -297,7 +320,7 @@ export default function NotificationBell({
                 return (
                   <div
                     key={item.id}
-                    onClick={() => void handleItemClick(item)}
+                    onClick={() => handleItemClick(item)}
                     className={`p-3.5 transition-colors flex items-start gap-3 relative group cursor-pointer ${
                       !item.is_read
                         ? 'bg-teal-50/40 hover:bg-teal-50/80'
@@ -339,6 +362,7 @@ export default function NotificationBell({
                     <div className="absolute right-2 top-3 flex items-center gap-1 opacity-80 group-hover:opacity-100">
                       {!item.is_read && (
                         <button
+                          type="button"
                           onClick={(e) => void handleMarkRead(item.id, e)}
                           title="Mark as read"
                           className="p-1 text-slate-400 hover:text-teal-600 rounded cursor-pointer"
@@ -347,6 +371,7 @@ export default function NotificationBell({
                         </button>
                       )}
                       <button
+                        type="button"
                         onClick={(e) => void handleDelete(item.id, e)}
                         title="Delete"
                         className="p-1 text-slate-400 hover:text-rose-600 rounded cursor-pointer"

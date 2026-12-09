@@ -660,14 +660,14 @@ const Navbar: React.FC<NavbarProps> = ({
                         </a>
                       </li>
                       <li>
-                        <a
+                        <Link
                           href="/notifications"
                           onClick={() => setIsAccountOpen(false)}
                           className="group flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:text-[#006670] hover:bg-slate-50 transition-all duration-150 cursor-pointer w-full text-left"
                         >
                           <Bell className="w-4 h-4 text-slate-400 group-hover:text-[#006670] transition-colors" />
                           <span>Notifications</span>
-                        </a>
+                        </Link>
                       </li>
                       <li className="border-t border-slate-100 pt-1.5 mt-1.5">
                         <button
@@ -790,7 +790,7 @@ const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Utilities on Right */}
-          <div className="flex items-center gap-1 sm:gap-1.5 relative shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 relative z-50 shrink-0">
 
             {/* Account Icon — Mobile */}
             <div className="relative block">
