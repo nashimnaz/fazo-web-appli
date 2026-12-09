@@ -170,6 +170,7 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner, standalo
         )}
         {/* Swiper Carousel Slider (carousel banners only) */}
         {displaySlides.length > 0 && (
+        <>
         <Swiper
           modules={[Navigation, Pagination, Autoplay]}
           navigation={{
