@@ -15,7 +15,7 @@ from rest_framework.views import APIView
 from apps.authentication.services.audit_service import AuditService
 from apps.common.pagination import StandardResultsPagination
 from apps.common.permissions import IsAdmin
-from apps.common.responses import error_response, paginated_response, success_response
+from apps.common.responses import error_response, success_response
 from apps.notifications.campaign_models import (
     CampaignCategory,
     CampaignRecipient,
@@ -399,7 +399,7 @@ class AdminPushCampaignListCreateView(APIView):
         paginator = StandardResultsPagination()
         page = paginator.paginate_queryset(qs, request, view=self)
         serializer = PushCampaignSerializer(page, many=True)
-        return paginated_response(paginator, serializer.data, message="Push campaigns retrieved.")
+        return paginator.get_paginated_response(serializer.data)
 
     def post(self, request):
         serializer = PushCampaignSerializer(data=request.data)

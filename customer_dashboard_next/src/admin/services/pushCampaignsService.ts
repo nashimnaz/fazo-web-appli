@@ -188,7 +188,7 @@ export const pushCampaignsService = {
     const raw = res.data;
     return {
       results: (raw?.data ?? raw?.results ?? []) as PushCampaignItem[],
-      total: Number(raw?.meta?.pagination?.count ?? raw?.count ?? 0),
+      total: Number(raw?.meta?.count ?? raw?.meta?.pagination?.count ?? raw?.count ?? 0),
     };
   },
 
