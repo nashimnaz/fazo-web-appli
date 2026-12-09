@@ -311,12 +311,20 @@ export default function WebinarBannersManager() {
       let errMsg = err?.message || 'Save failed';
       if (errStatus === 413) {
         errMsg = 'Image file size is too large for server.';
+      } else if (errData?.error?.details && Array.isArray(errData.error.details) && errData.error.details.length > 0) {
+        const d = errData.error.details[0];
+        errMsg = d?.field ? `${d.field}: ${d.issue || d.message}` : (d?.issue || d?.message || errData.error.message || errMsg);
       } else if (errData?.error?.message) {
         errMsg = errData.error.message;
-      } else if (errData?.message) {
+      } else if (errData?.message && errData.message !== 'An error occurred.') {
         errMsg = errData.message;
       } else if (errData?.detail) {
         errMsg = errData.detail;
+      } else if (errData && typeof errData === 'object') {
+        const flat = Object.entries(errData)
+          .filter(([k]) => !['success', 'data'].includes(k))
+          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v[0] : v}`);
+        if (flat.length > 0) errMsg = flat.join(' | ');
       }
       showToast({
         variant: 'error',

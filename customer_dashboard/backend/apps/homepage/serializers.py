@@ -191,12 +191,14 @@ def validate_mobile_banner_aspect_ratio(file_obj):
         return
 
     try:
+        import io
         from PIL import Image
         pos = file_obj.tell() if hasattr(file_obj, "tell") else 0
         file_obj.seek(0)
-        with Image.open(file_obj) as img:
-            width, height = img.size
+        raw_bytes = file_obj.read()
         file_obj.seek(pos)
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            width, height = img.size
     except Exception:
         return
 
