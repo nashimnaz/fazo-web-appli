@@ -7,7 +7,7 @@ import json
 import logging
 import urllib.error
 import urllib.request
-from typing import Dict, Any, Set
+from typing import Dict, Any, Optional, Set
 from django.conf import settings
 from django.utils import timezone
 
