@@ -270,7 +270,13 @@ export default function AdminNotificationsPage() {
                         {deliv.order_number ? ` (Order #${deliv.order_number})` : ''}
                       </p>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        Status: <span className="font-bold">{deliv.status}</span> • Attempts: {deliv.attempt_count}
+                        Status: <span className="font-bold">{deliv.status}</span>
+                        {deliv.delivery_state ? ` (${deliv.delivery_state})` : ''}
+                        {' • '}Attempts: {deliv.attempt_count}
+                        {deliv.recipient_masked ? ` • Phone: ${deliv.recipient_masked}` : ''}
+                        {deliv.template_id ? ` • DLT: ${deliv.template_id}` : ''}
+                        {deliv.submission_id ? ` • Ref: ${deliv.submission_id}` : ''}
+                        {deliv.updated_at ? ` • ${new Date(deliv.updated_at).toLocaleString('en-IN')}` : ''}
                         {deliv.error_message ? ` • Error: ${deliv.error_message}` : ''}
                       </p>
                     </div>

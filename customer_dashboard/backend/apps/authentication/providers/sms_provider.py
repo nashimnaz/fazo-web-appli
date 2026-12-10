@@ -314,6 +314,8 @@ class SangamamSMSProvider(BaseOTPProvider):
         if not target:
             return ""
         clean = re.sub(r"[^\d]", "", str(target)).lstrip("0")
+        if len(clean) == 13 and clean.startswith("910"):
+            clean = f"91{clean[3:]}"
         if len(clean) == 10:
             return f"91{clean}"
         return clean
@@ -353,39 +355,6 @@ class SangamamSMSProvider(BaseOTPProvider):
             message=message,
             template_id=tmpl_id,
             entity_id=ent_id,
-        )
-
-    def send_registered_template_sms(
-        self,
-        target: str,
-        template_key: str,
-        context: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """
-        Send SMS for any configured optional lifecycle DLT template key
-        (ORDER_PACKED, OUT_FOR_DELIVERY, ORDER_DELIVERED, ORDER_CANCELLED).
-        """
-        spec = SangamamDLTRegistry.get_template(template_key)
-        if not spec or not spec.template_id:
-            return {
-                "success": False,
-                "status": "unconfigured",
-                "error": f"No approved DLT template configured for {template_key}.",
-            }
-        safe_vals = {var: str(context.get(var) or "").strip() for var in spec.required_vars}
-        missing = [var for var, val in safe_vals.items() if not val]
-        if missing:
-            return {
-                "success": False,
-                "status": "failed",
-                "error": f"Missing required {template_key} variables: {', '.join(missing)}",
-            }
-        message = spec.text_template.format(**safe_vals)
-        return self.send_sms_detailed(
-            target=target,
-            message=message,
-            template_id=spec.template_id,
-            entity_id=self.entity_id,
         )
 
     def send_refund_processed_sms(
@@ -432,39 +401,6 @@ class SangamamSMSProvider(BaseOTPProvider):
             entity_id=ent_id,
         )
 
-    def send_registered_template_sms(
-        self,
-        target: str,
-        template_key: str,
-        context: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """
-        Send SMS for any configured optional lifecycle DLT template key
-        (ORDER_PACKED, OUT_FOR_DELIVERY, ORDER_DELIVERED, ORDER_CANCELLED).
-        """
-        spec = SangamamDLTRegistry.get_template(template_key)
-        if not spec or not spec.template_id:
-            return {
-                "success": False,
-                "status": "unconfigured",
-                "error": f"No approved DLT template configured for {template_key}.",
-            }
-        safe_vals = {var: str(context.get(var) or "").strip() for var in spec.required_vars}
-        missing = [var for var, val in safe_vals.items() if not val]
-        if missing:
-            return {
-                "success": False,
-                "status": "failed",
-                "error": f"Missing required {template_key} variables: {', '.join(missing)}",
-            }
-        message = spec.text_template.format(**safe_vals)
-        return self.send_sms_detailed(
-            target=target,
-            message=message,
-            template_id=spec.template_id,
-            entity_id=self.entity_id,
-        )
-
     def send_return_requested_sms(
         self,
         target: str,
@@ -503,39 +439,6 @@ class SangamamSMSProvider(BaseOTPProvider):
             message=message,
             template_id=tmpl_id,
             entity_id=ent_id,
-        )
-
-    def send_registered_template_sms(
-        self,
-        target: str,
-        template_key: str,
-        context: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        """
-        Send SMS for any configured optional lifecycle DLT template key
-        (ORDER_PACKED, OUT_FOR_DELIVERY, ORDER_DELIVERED, ORDER_CANCELLED).
-        """
-        spec = SangamamDLTRegistry.get_template(template_key)
-        if not spec or not spec.template_id:
-            return {
-                "success": False,
-                "status": "unconfigured",
-                "error": f"No approved DLT template configured for {template_key}.",
-            }
-        safe_vals = {var: str(context.get(var) or "").strip() for var in spec.required_vars}
-        missing = [var for var, val in safe_vals.items() if not val]
-        if missing:
-            return {
-                "success": False,
-                "status": "failed",
-                "error": f"Missing required {template_key} variables: {', '.join(missing)}",
-            }
-        message = spec.text_template.format(**safe_vals)
-        return self.send_sms_detailed(
-            target=target,
-            message=message,
-            template_id=spec.template_id,
-            entity_id=self.entity_id,
         )
 
     def send_order_shipped_sms(
@@ -623,7 +526,7 @@ class SangamamSMSProvider(BaseOTPProvider):
         Does NOT log API secrets or access keys.
         """
         phone = self.normalize_phone_number(target)
-        if not phone or len(phone) < 10:
+        if not phone or len(phone) < 10 or len(phone) > 15:
             logger.warning("[SangamamSMSProvider] Invalid target phone number: %s", target)
             return {
                 "success": False,

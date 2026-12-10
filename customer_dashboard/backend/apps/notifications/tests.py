@@ -311,3 +311,103 @@ class NotificationSystemRestorationTests(APITestCase):
         self.assertEqual(notif.action_url, f"/orders/{self.order.id}")
         self.assertEqual(notif.deliveries.get(channel=DeliveryChannel.IN_APP).status, DeliveryStatus.DELIVERED)
         self.assertEqual(notif.deliveries.get(channel=DeliveryChannel.SMS).status, DeliveryStatus.SENT)
+
+    @patch("apps.authentication.providers.get_sms_provider")
+    def test_outbox_order_placed_raises_for_retry_on_transient_sms_failure(self, mock_get_provider):
+        from apps.orders.models import OutboxEvent, OutboxStatus
+        from apps.orders.tasks import process_outbox_event
+
+        mock_provider = MagicMock()
+        mock_provider.send_order_confirmed_sms.return_value = {
+            "success": False,
+            "status": "http_error",
+            "http_status": 503,
+            "error": "Sangamam gateway unavailable",
+        }
+        mock_get_provider.return_value = mock_provider
+
+        outbox = OutboxEvent.objects.create(
+            idempotency_key=f"outbox_order_placed_{self.order.id}",
+            event_type="ORDER_PLACED",
+            aggregate_type="Order",
+            aggregate_id=str(self.order.id),
+            payload={"order_id": str(self.order.id)},
+            status=OutboxStatus.PENDING,
+            max_attempts=1,
+        )
+
+        result = process_outbox_event(outbox_id=str(outbox.id))
+        self.assertEqual(result["status"], "error")
+
+        outbox.refresh_from_db()
+        self.assertEqual(outbox.status, OutboxStatus.FAILED)
+        notif = Notification.objects.get(idempotency_key=f"order_placed_{self.order.id}")
+        self.assertEqual(
+            notif.deliveries.get(channel=DeliveryChannel.SMS).status,
+            DeliveryStatus.FAILED,
+        )
+
+    @patch("apps.authentication.providers.get_sms_provider")
+    def test_admin_retry_resolves_order_shipping_mobile_when_user_phone_empty(self, mock_get_provider):
+        no_phone_user = User.objects.create_user(
+            email="nophone_retry@faazo.test",
+            full_name="Dr. Shipping Phone",
+            password="StrongPassword123!",
+            role="customer",
+        )
+        ship_order = Order.objects.create(
+            user=no_phone_user,
+            order_number="FAZ-TEST-SHIPPHONE",
+            status=OrderStatus.PROCESSING,
+            payment_method="cod",
+            shipping_full_name="Dr. Shipping Phone",
+            shipping_mobile="9876500001",
+            shipping_line1="Suite 2, Dental Arcade",
+            shipping_city="Mumbai",
+            shipping_state="Maharashtra",
+            shipping_pincode="400051",
+            mrp_subtotal=Decimal("500.00"),
+            selling_subtotal=Decimal("500.00"),
+            gst_amount=Decimal("90.00"),
+            shipping_fee=Decimal("0.00"),
+            total_amount=Decimal("500.00"),
+        )
+        mock_provider = MagicMock()
+        mock_provider.send_order_confirmed_sms.return_value = {
+            "success": True,
+            "status": "accepted",
+            "submission_id": "RETRY_SHIP_1",
+            "template_id": "1777178496694995515",
+            "provider": "sangamam",
+        }
+        mock_get_provider.return_value = mock_provider
+
+        notif = NotificationService.create(
+            user=no_phone_user,
+            notification_type=NotificationType.ORDER_PLACED,
+            idempotency_key=f"test_retry_ship_phone_{ship_order.id}",
+            channels=[DeliveryChannel.IN_APP, DeliveryChannel.SMS],
+            context={"order_number": ship_order.order_number, "order_id": str(ship_order.id)},
+            metadata={"order_id": str(ship_order.id), "order_number": ship_order.order_number},
+        )
+        self.assertEqual(notif.deliveries.get(channel=DeliveryChannel.SMS).status, DeliveryStatus.FAILED)
+
+        self.client.force_authenticate(user=self.admin_user)
+        retry_res = self.client.post(f"/api/v1/notifications/admin/{notif.id}/retry/")
+        self.assertEqual(retry_res.status_code, status.HTTP_200_OK)
+
+        sms_deliv = notif.deliveries.get(channel=DeliveryChannel.SMS)
+        self.assertEqual(sms_deliv.status, DeliveryStatus.SENT)
+        mock_provider.send_order_confirmed_sms.assert_called_once_with(
+            target="9876500001",
+            order_number=ship_order.order_number,
+        )
+
+        mon_res = self.client.get("/api/v1/notifications/admin/monitoring/")
+        self.assertEqual(mon_res.status_code, status.HTTP_200_OK)
+        recent = mon_res.json()["data"]["recent_deliveries"]
+        sms_rows = [r for r in recent if r["id"] == str(sms_deliv.id)]
+        self.assertEqual(len(sms_rows), 1)
+        self.assertEqual(sms_rows[0]["recipient_masked"], "***0001")
+        self.assertEqual(sms_rows[0]["template_id"], "1777178496694995515")
+        self.assertEqual(sms_rows[0]["submission_id"], "RETRY_SHIP_1")

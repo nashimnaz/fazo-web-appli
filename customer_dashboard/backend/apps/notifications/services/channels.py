@@ -49,19 +49,35 @@ class InAppChannel(BaseNotificationChannel):
         return delivery
 
 
-def resolve_notification_phone(user, context: Dict[str, Any]) -> str:
+def resolve_notification_phone(user, context: Dict[str, Any], notification: Optional[Notification] = None) -> str:
     """Resolve customer phone without assuming non-existent UserProfile.phone_number."""
     phone = (
         context.get("phone")
         or context.get("mobile")
         or getattr(user, "phone_number", None)
     )
-    if phone:
+    if phone and str(phone).strip():
         return str(phone).strip()
+
+    order_id = context.get("order_id") or ((getattr(notification, "metadata", None) or {}).get("order_id"))
+    if order_id:
+        try:
+            from apps.orders.models import Order
+            order = Order.objects.select_related("shipping_address").filter(pk=order_id).first()
+            if order:
+                order_phone = (
+                    getattr(order, "shipping_mobile", None)
+                    or getattr(getattr(order, "shipping_address", None), "mobile", None)
+                )
+                if order_phone and str(order_phone).strip():
+                    return str(order_phone).strip()
+        except Exception:
+            pass
+
     profile = getattr(user, "profile", None)
     if profile:
         clinic_phone = getattr(profile, "clinic_phone", None)
-        if clinic_phone:
+        if clinic_phone and str(clinic_phone).strip():
             return str(clinic_phone).strip()
     return ""
 
@@ -123,7 +139,7 @@ class SMSChannel(BaseNotificationChannel):
             return delivery
 
         user = notification.user
-        phone = resolve_notification_phone(user, context)
+        phone = resolve_notification_phone(user, context, notification=notification)
 
         if not phone:
             delivery.status = DeliveryStatus.FAILED

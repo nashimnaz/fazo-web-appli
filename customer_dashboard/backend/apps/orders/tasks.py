@@ -32,7 +32,7 @@ logger = logging.getLogger("faazo.tasks")
     max_retries=3,
     queue="notifications",
 )
-def post_order_success_notify(self=None, *, order_id: str) -> dict:
+def post_order_success_notify(self=None, *, order_id: str, _from_outbox: bool = False) -> dict:
     """
     Send ORDER_PLACED in-app notification, email with attached PDF GST Tax Invoice, and SMS.
 
@@ -115,10 +115,30 @@ def post_order_success_notify(self=None, *, order_id: str) -> dict:
             },
             action_url=f"/orders/{order.id}",
             metadata={"order_id": str(order.id), "order_number": order.order_number or str(order.id)[:8]},
+            retry_pending=True,
         )
 
+        from apps.notifications.models import DeliveryStatus
+        retryable_deliveries = list(
+            notification.deliveries.filter(status=DeliveryStatus.RETRYING)
+        )
+        if retryable_deliveries:
+            err_detail = "; ".join(
+                f"{d.channel}: {d.error_message or 'transient failure'}"
+                for d in retryable_deliveries
+            )
+            if _from_outbox:
+                raise ConnectionError(f"Retryable notification channel failures: {err_detail}")
+            if self and hasattr(self, "request") and getattr(self.request, "id", None):
+                max_retries = getattr(self, "max_retries", 3)
+                if (self.request.retries or 0) < max_retries:
+                    raise ConnectionError(f"Retryable notification channel failures: {err_detail}")
+                notification.deliveries.filter(status=DeliveryStatus.RETRYING).update(
+                    status=DeliveryStatus.FAILED
+                )
+
         logger.info(
-            "[ORDER_TASK] ORDER_PLACED notification sent (IN_APP + EMAIL + SMS) notification_id=%s order_id=%s task_id=%s",
+            "[ORDER_TASK] ORDER_PLACED notification processed notification_id=%s order_id=%s task_id=%s",
             str(notification.id), order_id, task_id,
         )
         return {
@@ -129,7 +149,9 @@ def post_order_success_notify(self=None, *, order_id: str) -> dict:
         }
 
     except Exception as exc:
-        if self and hasattr(self, "safe_retry"):
+        if _from_outbox:
+            raise
+        if self and hasattr(self, "safe_retry") and getattr(getattr(self, "request", None), "id", None):
             return self.safe_retry(exc, order_id=order_id)
         logger.error("[ORDER_TASK_EXCEPTION] Error in post_order_success_notify for order %s: %s", order_id, exc)
         return {"status": "error", "reason": str(exc), "order_id": order_id}
@@ -173,7 +195,7 @@ def process_outbox_event(self=None, *, outbox_id: str) -> dict:
 
     try:
         if outbox.event_type in ("ORDER_PLACED", "ORDER_CONFIRMED"):
-            result = post_order_success_notify(order_id=outbox.aggregate_id)
+            result = post_order_success_notify(order_id=outbox.aggregate_id, _from_outbox=True)
         else:
             logger.info("[OUTBOX_TASK] Unhandled event_type: %s", outbox.event_type)
             result = {"status": "unhandled_event_type"}
@@ -198,11 +220,18 @@ def process_outbox_event(self=None, *, outbox_id: str) -> dict:
             outbox.next_retry_at = timezone.now() + timedelta(seconds=delay)
             if outbox.attempt_count >= outbox.max_attempts:
                 outbox.status = OutboxStatus.FAILED
+                from apps.notifications.models import DeliveryStatus, NotificationDelivery
+                NotificationDelivery.objects.filter(
+                    notification__idempotency_key=f"order_placed_{outbox.aggregate_id}",
+                    status=DeliveryStatus.RETRYING,
+                ).update(status=DeliveryStatus.FAILED)
+                should_retry = False
             else:
                 outbox.status = OutboxStatus.PENDING
+                should_retry = True
             outbox.save(update_fields=["status", "last_error", "next_retry_at", "updated_at"])
 
-        if self and hasattr(self, "safe_retry"):
+        if should_retry and self and hasattr(self, "safe_retry"):
             return self.safe_retry(exc, outbox_id=outbox_id)
         return {"status": "error", "outbox_id": outbox_id, "error": str(exc)}
 

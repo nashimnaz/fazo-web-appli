@@ -362,12 +362,16 @@ class AdminNotificationMonitoringView(APIView):
         for deliv in recent_qs:
             notif = deliv.notification
             meta = notif.metadata or {}
+            prov_resp = deliv.provider_response if isinstance(deliv.provider_response, dict) else {}
             user_email = getattr(notif.user, "email", "") or ""
             masked_user = (
                 f"{user_email[:2]}***@{user_email.split('@')[-1]}"
                 if "@" in user_email
                 else str(notif.user_id)
             )
+            raw_user_phone = getattr(notif.user, "phone_number", "") or ""
+            phone_digits = "".join(ch for ch in str(raw_user_phone) if ch.isdigit())
+            fallback_masked_phone = f"***{phone_digits[-4:]}" if len(phone_digits) > 4 else ""
             recent_deliveries.append({
                 "id": str(deliv.id),
                 "notification_id": str(notif.id),
@@ -379,6 +383,10 @@ class AdminNotificationMonitoringView(APIView):
                 "order_id": meta.get("order_id", ""),
                 "order_number": meta.get("order_number", ""),
                 "user_ref": masked_user,
+                "recipient_masked": prov_resp.get("recipient_masked") or fallback_masked_phone,
+                "template_id": prov_resp.get("template_id", ""),
+                "submission_id": prov_resp.get("submission_id", ""),
+                "delivery_state": prov_resp.get("delivery_state", ""),
                 "sent_at": deliv.sent_at.isoformat() if deliv.sent_at else None,
                 "updated_at": deliv.updated_at.isoformat(),
             })
