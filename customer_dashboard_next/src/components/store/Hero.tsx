@@ -223,7 +223,7 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner, standalo
                 aspectRatio="responsive"
                 priority={idx === 0}
                 objectFit="cover"
-                containerClassName="w-full aspect-[2048/902] sm:aspect-[2.7/1] md:aspect-[2.95/1] lg:aspect-[3.15/1] max-h-[420px] bg-slate-50"
+                containerClassName="w-full aspect-[5/4] sm:aspect-[2.7/1] md:aspect-[2.95/1] lg:aspect-[3.15/1] sm:max-h-[420px] bg-slate-50"
               >
                     {/* Responsive Content Overlay (Mobile, Tablet & Desktop) - Rendered only when content exists */}
                     {(slide.heading || slide.subheading || slide.cta_text) && (
@@ -350,7 +350,7 @@ const Hero: React.FC<HeroProps> = ({ initialSlides, initialPromoBanner, standalo
                 alt={slide.heading || slide.title || 'FAAZO Promotional Banner'}
                 aspectRatio="responsive"
                 objectFit="cover"
-                containerClassName="w-full aspect-[2048/902] sm:aspect-[2.7/1] md:aspect-[2.95/1] lg:aspect-[3.15/1] max-h-[420px] bg-slate-50"
+                containerClassName="w-full aspect-[5/4] sm:aspect-[2.7/1] md:aspect-[2.95/1] lg:aspect-[3.15/1] sm:max-h-[420px] bg-slate-50"
               >
                 {(slide.heading || slide.subheading || slide.cta_text) && (
                   <div className="absolute inset-0 z-10 max-w-7xl mx-auto w-full px-5 sm:px-8 md:px-12 lg:px-16 flex flex-col justify-between pt-5 pb-8 sm:pt-6 sm:pb-9 md:pt-8 md:pb-8 lg:pt-9 lg:pb-9 pointer-events-none">

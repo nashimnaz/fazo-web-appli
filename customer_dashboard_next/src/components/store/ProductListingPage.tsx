@@ -380,53 +380,65 @@ export default function ProductListingPage({
       const matched = categoriesList.find((c) => c.slug === urlCategory);
       return matched?.name || urlCategory;
     }
-    return 'Dental Equipment & Consumables';
+    return 'Explore Our Dental Equipments & Consumables';
   }, [category, urlCategory, categoriesList]);
 
   return (
     <div className="bg-[#F8FAFC] min-h-screen pt-[115px] sm:pt-[125px] lg:pt-[144px] pb-24 font-sans text-slate-800 antialiased selection:bg-[#006670]/20 selection:text-[#006670] select-none text-left">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         
-        {/* Header Breadcrumb & Title Banner */}
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 border border-slate-200/80 shadow-xs mb-6">
-          <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs text-slate-400 font-semibold mb-2">
-            <button
-              onClick={() => router.push('/')}
-              className="hover:text-[#006670] transition-colors cursor-pointer"
-            >
-              Home
-            </button>
-            <span>/</span>
-            <button
-              onClick={() => router.push('/products')}
-              className="hover:text-[#006670] transition-colors cursor-pointer"
-            >
-              Products
-            </button>
-            {category && category !== 'All Products' && (
-              <>
-                <span>/</span>
-                <span className="text-[#006670] font-bold">{pageTitle}</span>
-              </>
-            )}
-          </div>
+        {/* Header Breadcrumb & Clinical Banner */}
+        <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 border border-[#cde3e5] bg-[#eef8f8] shadow-xs mb-6">
+          <img
+            src="/images/explore-clinical-banner.jpg"
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 w-full h-full object-cover object-right pointer-events-none select-none"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-white/95 via-white/75 to-white/15 pointer-events-none"
+          />
+          <div className="relative z-10 max-w-2xl">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs text-slate-500 font-semibold mb-2">
+              <button
+                onClick={() => router.push('/')}
+                className="hover:text-[#006670] transition-colors cursor-pointer"
+              >
+                Home
+              </button>
+              <span>/</span>
+              <button
+                onClick={() => router.push('/products')}
+                className="hover:text-[#006670] transition-colors cursor-pointer"
+              >
+                Products
+              </button>
+              {category && category !== 'All Products' && (
+                <>
+                  <span>/</span>
+                  <span className="text-[#006670] font-bold">{pageTitle}</span>
+                </>
+              )}
+            </div>
 
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-                <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-slate-900 tracking-tight leading-snug">
-                  {pageTitle}
-                </h1>
-                {!isLoading && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-[#006670]/10 text-[#006670] font-black text-xs rounded-full border border-[#006670]/20">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    {meta.count} {meta.count === 1 ? 'Product' : 'Products'}
-                  </span>
-                )}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+                  <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-slate-900 tracking-tight leading-snug">
+                    {pageTitle}
+                  </h1>
+                  {!isLoading && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-white/90 text-[#006670] font-black text-xs rounded-full border border-[#006670]/20 shadow-2xs">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      {meta.count} {meta.count === 1 ? 'Product' : 'Products'}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1 max-w-xl">
+                  Explore certified professional dental equipment, surgical handpieces, and clinical supplies.
+                </p>
               </div>
-              <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1 max-w-2xl">
-                Explore certified professional dental equipment, surgical handpieces, and clinical supplies.
-              </p>
             </div>
           </div>
         </div>
@@ -511,12 +523,12 @@ export default function ProductListingPage({
                 {Array.from({ length: 9 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs animate-pulse flex flex-col justify-between h-[360px]"
+                    className="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-xs animate-pulse flex flex-col justify-between h-[285px]"
                   >
-                    <div className="w-full aspect-square bg-slate-100 rounded-xl mb-3" />
-                    <div className="h-4 bg-slate-100 rounded w-3/4 mb-2" />
-                    <div className="h-3 bg-slate-100 rounded w-1/2 mb-4" />
-                    <div className="h-9 bg-slate-100 rounded-xl w-full" />
+                    <div className="w-full h-36 sm:h-40 bg-slate-100 rounded-xl mb-2.5" />
+                    <div className="h-4 bg-slate-100 rounded w-3/4 mb-1.5" />
+                    <div className="h-3 bg-slate-100 rounded w-1/2 mb-3" />
+                    <div className="h-8 bg-slate-100 rounded-xl w-full" />
                   </div>
                 ))}
               </div>
@@ -695,7 +707,7 @@ export default function ProductListingPage({
                       </div>
 
                       {/* Image Container */}
-                      <div className="w-full aspect-square bg-slate-50 p-4 flex items-center justify-center overflow-hidden relative border-b border-slate-100">
+                      <div className="w-full h-36 sm:h-40 lg:h-44 bg-slate-50 p-2.5 flex items-center justify-center overflow-hidden relative border-b border-slate-100">
                         <img
                           src={image}
                           alt={p.name}
@@ -705,9 +717,9 @@ export default function ProductListingPage({
                       </div>
 
                       {/* Content Body */}
-                      <div className="p-3.5 sm:p-4 flex flex-col justify-between flex-grow">
+                      <div className="p-2.5 sm:p-3 flex flex-col justify-between flex-grow">
                         <div>
-                          <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                          <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
                             <span className="truncate max-w-[110px] text-[#006670]">
                               {p.brand_name || 'FAAZO'}
                             </span>
@@ -716,14 +728,14 @@ export default function ProductListingPage({
                             )}
                           </div>
 
-                          <h3 className="font-bold text-xs sm:text-sm text-slate-800 line-clamp-2 leading-snug group-hover:text-[#006670] transition-colors mb-2">
+                          <h3 className="font-bold text-xs sm:text-sm text-slate-800 line-clamp-2 leading-snug group-hover:text-[#006670] transition-colors mb-1">
                             {p.name}
                           </h3>
                         </div>
 
                         <div>
                           {/* Rating & Stock */}
-                          <div className="flex items-center justify-between my-2">
+                          <div className="flex items-center justify-between my-1">
                             {(() => {
                               const ratingVal = p.average_rating ? parseFloat(p.average_rating) : 0;
                               const reviewCount = p.total_reviews ? parseInt(p.total_reviews) : 0;
@@ -748,7 +760,7 @@ export default function ProductListingPage({
                           </div>
 
                           {/* Pricing */}
-                          <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-baseline justify-between">
+                          <div className="mt-1.5 pt-1.5 border-t border-slate-100 flex items-baseline justify-between">
                             <div>
                               <span className="text-sm sm:text-base font-black text-slate-900 font-display">
                                 ₹{price.toLocaleString('en-IN')}
@@ -762,12 +774,12 @@ export default function ProductListingPage({
                           </div>
 
                           {/* CTA Row */}
-                          <div className="mt-3 grid grid-cols-2 gap-2">
+                          <div className="mt-2 grid grid-cols-2 gap-2">
                             <button
                               type="button"
                               onClick={(e) => handleAddToCart(e, p)}
                               disabled={isOutOfStock}
-                              className="w-full py-2 bg-slate-100 hover:bg-[#E6F2F2] text-slate-700 hover:text-[#006670] disabled:opacity-40 text-[11px] font-bold rounded-xl transition-all flex items-center justify-center gap-1 cursor-pointer"
+                              className="w-full py-1.5 bg-slate-100 hover:bg-[#E6F2F2] text-slate-700 hover:text-[#006670] disabled:opacity-40 text-[11px] font-bold rounded-xl transition-all flex items-center justify-center gap-1 cursor-pointer"
                             >
                               <ShoppingCart className="w-3.5 h-3.5" />
                               <span>Bag</span>
@@ -776,7 +788,7 @@ export default function ProductListingPage({
                               type="button"
                               onClick={(e) => handleBuyNow(e, p)}
                               disabled={isOutOfStock}
-                              className="w-full py-2 bg-[#006670] hover:bg-[#004e56] text-white disabled:opacity-40 text-[11px] font-black rounded-xl transition-all shadow-xs flex items-center justify-center gap-1 cursor-pointer"
+                              className="w-full py-1.5 bg-[#006670] hover:bg-[#004e56] text-white disabled:opacity-40 text-[11px] font-black rounded-xl transition-all shadow-xs flex items-center justify-center gap-1 cursor-pointer"
                             >
                               <span>Buy Now</span>
                             </button>
